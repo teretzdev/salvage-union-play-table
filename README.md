@@ -2,6 +2,11 @@
 
 Interactive 3D Union Walker site (three.js): exterior orbit, rooms, hotspots.
 
+Live site: https://teretzdev.github.io/union-walker/
+
+GitHub Pages serves the root of `main` as plain files (`.nojekyll` is in the
+repo). The page needs no build step.
+
 ## Source of truth
 
 `main` on GitHub is the source of truth:
