@@ -21,7 +21,7 @@ import {
 import { absorbWithShield, applyDamage, canReach, computeDamage, SHIELD_DOME, type DamageResult } from './combat';
 import type { Ability, Pregen } from '../data/pregens';
 import { GEAR } from '../data/catalogue';
-import { COVER_WORD, coverSave, type Field } from './terrain';
+import { COVER_WORD, coverSave, sightLine, type Field } from './terrain';
 
 export interface LogLine {
   id: number;
@@ -271,6 +271,19 @@ export function beginAttack(state: SceneState, targetId: string, weaponId: strin
       log: push(state.log, 'system', `${weapon.name} cannot reach a target at ${target.range} range.`),
     };
   }
+  // A wall or a wreck in the bands between the two stops the shot: no ray, no
+  // shot. Low cover in the way is shot over, for a point.
+  const sight = sightLine(weapon, state.field, me.range, target.range);
+  if (!sight.clear) {
+    return {
+      ...state,
+      log: push(
+        state.log,
+        'system',
+        `No line of sight: ${COVER_WORD[sight.blocker!.kind].toLowerCase()} stands in the way, so ${weapon.name} holds fire.`,
+      ),
+    };
+  }
   if (weapon.heat && me.heat + weapon.heat > me.heatCap) {
     return {
       ...state,
@@ -299,7 +312,7 @@ export function beginAttack(state: SceneState, targetId: string, weaponId: strin
   // cover a target is kneeling behind costs it too, unless the weapon goes over
   // the top of it.
   const cover = coverSave(weapon, state.field, target.range, 'npc');
-  const adjusted = Math.max(1, Math.min(20, rolled - penalty - (cover?.amount ?? 0)));
+  const adjusted = Math.max(1, Math.min(20, rolled - penalty - (cover?.amount ?? 0) - sight.penalty));
   const roll = me.autoHit ? 11 : adjusted;
   const band = rollBand(roll);
   const bandLabel =
@@ -319,6 +332,7 @@ export function beginAttack(state: SceneState, targetId: string, weaponId: strin
   const lost = [
     penalty ? `${penalty} lost to the dark` : null,
     cover?.amount ? `${cover.amount} lost to cover` : null,
+    sight.penalty ? `${sight.penalty} lost to cover in the way` : null,
   ].filter(Boolean);
   const lostNote = lost.length ? ` (${lost.join(', ')})` : '';
   next = { ...next, log: push(next.log, 'roll', `${weapon.name} → d20: ${roll}${lostNote} — ${bandLabel}.`) };
@@ -1213,6 +1227,25 @@ export function npcActivation(state: SceneState): Volley {
       log: push(next.log, 'turn', `${actor.name} closes to ${range} Range.`),
     };
     if (!canReach(weapon, { ...actor, range }, targetUnit)) return { state: checkVictory(next), shot: null };
+  }
+
+  // No ray, no shot: with cover in the way the attacker moves up a band to get
+  // one, rather than standing off and holding fire for the rest of the fight.
+  const actorNow = next.units.find((u) => u.id === actor.id)!;
+  const sight = sightLine(weapon, next.field, actorNow.range, targetUnit.range);
+  if (!sight.clear) {
+    const idx = rangeIndex(actorNow.range);
+    const range: RangeBand = RANGE_BANDS[idx < rangeIndex(targetUnit.range) ? idx + 1 : idx - 1];
+    next = {
+      ...next,
+      units: next.units.map((u) => (u.id === actor.id ? { ...u, range } : u)),
+      log: push(
+        next.log,
+        'turn',
+        `${actor.name} has no line of sight — ${COVER_WORD[sight.blocker!.kind].toLowerCase()} in the way — and moves up to ${range} Range.`,
+      ),
+    };
+    return { state: checkVictory(next), shot: null };
   }
 
   // A hidden Pilot is not a target: the shot goes into cover.

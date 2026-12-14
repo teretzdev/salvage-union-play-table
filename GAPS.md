@@ -18,7 +18,7 @@ Status: **done** items were closed in the rules pass; the rest are open.
 - **done — Weapon traits matter.** Guided, Area Effect, Overheat, Jamming, Unwieldy, Targeter, Deadly, Anti-Organic, Vulnerable, Snipe, auto-hit, chaff and evasion all change a shot.
 - **done — Night, dust and the lamps.** The week sets the light: night and dust storms cost 2 on every shot; mounted Floodlights, or a Scanner read, give it back. The hub, the rooms and the field all use the same sky.
 - **done — Cover and bad ground.** Every job lays out a seeded field: wrecks, walls, rocks and crests in the range bands, held by one side. A target behind cover costs the shot 1–2, unless the weapon is Area Effect or Snipe. Fire and unstable ground take SP on a clock while a frame stands in it. Drawn on the field, named in the HUD and the feed.
-- **P1 — No line of sight beyond cover.** Cover is a per-band shield, not a ray cast: there is no hull-down, no blocked arc and no high ground.
+- **P1 — Line of sight is a ray along the bands only.** Cover in a band between the shooter and the target now stands on the ray: a wall or a wreck stops the shot, a rock or a crest costs 1 to shoot over, and Snipe and Area Effect go past. Still missing: hull-down, a blocked arc across the table, and high ground.
 - **P1 — No action economy.** Standard / Short / Free / Reaction actions are replaced by real-time cooldowns.
 - **P1 — Initiative table unused.** The Union always gets the opener.
 - **P1 — Reactor table picks the first Module/System**, not the Mediator's choice or a random one. Destroyed gear cannot be repaired.

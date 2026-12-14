@@ -7,7 +7,7 @@
 // still the pure engine's, so the rules and their tests are untouched.
 import { rollBand, type OutcomeBand } from './core';
 import { canReach, SHIELD_DOME } from './combat';
-import { HAZARD_EVERY, HAZARD_WORD, hazardAt, hazardDamage } from './terrain';
+import { HAZARD_EVERY, HAZARD_WORD, hazardAt, hazardDamage, sightLine } from './terrain';
 import {
   acceptRoll,
   beginAttack,
@@ -183,10 +183,15 @@ export function threatFor(state: SceneState): Threat | null {
 
   const me = player(state);
   const target = state.foot ? { ...me, range: state.foot.range } : me;
+  const sight = sightLine(weapon, state.field, actor.range, target.range);
   return {
     ...base,
     weapon: weapon.name,
-    note: canReach(weapon, actor, target) ? 'lining up a shot' : 'closing the distance',
+    note: !canReach(weapon, actor, target)
+      ? 'closing the distance'
+      : sight.clear
+        ? 'lining up a shot'
+        : 'no line of sight',
   };
 }
 

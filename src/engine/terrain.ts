@@ -1,7 +1,7 @@
 // The ground the fight stands on: cover in the range bands, and bad ground that
 // bites. Pure and seeded, so a job always lays out the same field, and the
 // rules for using it live here rather than in the view.
-import { RANGE_BANDS, nextRandom, type RangeBand, type Weapon } from './core';
+import { RANGE_BANDS, nextRandom, rangeIndex, type RangeBand, type Weapon } from './core';
 
 export type CoverKind = 'wreck' | 'wall' | 'rock' | 'crest';
 export type HazardKind = 'fire' | 'unstable';
@@ -39,6 +39,16 @@ export const COVER_WORD: Record<CoverKind, string> = {
 
 /** Weapons that go over or around cover. */
 const IGNORES_COVER = ['Area Effect', 'Snipe'];
+
+/** True when the weapon's traits go straight past cover. */
+const ignoresCover = (weapon: Weapon): boolean =>
+  weapon.traits.some((t) => IGNORES_COVER.some((i) => t.startsWith(i)));
+
+/** Cover tall enough to stop a shot. A rock or a crest is low: a shot goes over it. */
+const STOPS_SHOT: Record<CoverKind, boolean> = { wreck: true, wall: true, rock: false, crest: false };
+
+/** What shooting over one piece of low cover in the way costs. */
+export const OVER_LOW_COVER = 1;
 
 /** What one hazard tick costs, in SP (or HP, for a Pilot on foot). */
 export const HAZARD_DAMAGE: Record<HazardKind, number> = { fire: 2, unstable: 1 };
@@ -123,8 +133,56 @@ export interface CoverSave {
 export function coverSave(weapon: Weapon, field: Field | undefined, band: RangeBand, side: 'union' | 'npc'): CoverSave | null {
   const cover = coverAt(field, band, side);
   if (!cover) return null;
-  const ignored = weapon.traits.some((t) => IGNORES_COVER.some((i) => t.startsWith(i)));
+  const ignored = ignoresCover(weapon);
   return { amount: ignored ? 0 : COVER_SAVE[cover.kind], cover, ignored };
+}
+
+/** What a ray from the shooter to the target meets on the ground between them. */
+export interface SightLine {
+  /** False when tall cover stands between the two: there is no shot. */
+  clear: boolean;
+  /** The first piece of cover the ray meets, nearest the shooter. */
+  blocker: Cover | null;
+  /** The bands strictly between the two, read from the shooter out. */
+  crossed: RangeBand[];
+  /** Points the shot loses to low cover it has to shoot over. */
+  penalty: number;
+  /** True when the weapon's traits go through cover, so the cover counts for nought. */
+  ignored: boolean;
+}
+
+/**
+ * Casts the shot along the range bands. Cover in the bands strictly between the
+ * shooter and the target stands on the ray: a wall or a wreck stops the shot
+ * outright, and a rock or a crest costs a point to shoot over. The two units'
+ * own bands are not on the ray, so a target's own cover still counts once, as a
+ * save. Pure, so the same field always gives the same answer.
+ */
+export function sightLine(
+  weapon: Weapon,
+  field: Field | undefined,
+  from: RangeBand,
+  to: RangeBand,
+): SightLine {
+  const ignored = ignoresCover(weapon);
+  const nothing: SightLine = { clear: true, blocker: null, crossed: [], penalty: 0, ignored };
+  if (!field) return nothing;
+
+  const a = rangeIndex(from);
+  const b = rangeIndex(to);
+  if (a === b) return nothing;
+
+  const crossed = RANGE_BANDS.slice(Math.min(a, b) + 1, Math.max(a, b));
+  if (a > b) crossed.reverse();
+
+  const onRay = crossed.flatMap((band) => field.covers.filter((c) => c.band === band));
+  // A low rock in front does not hide the wall behind it, so look for the
+  // nearest tall cover first, and take the nearest low one only if there is none.
+  const blocker = onRay.find((c) => STOPS_SHOT[c.kind]) ?? onRay[0] ?? null;
+  if (!blocker || ignored) return { ...nothing, blocker, crossed };
+
+  if (STOPS_SHOT[blocker.kind]) return { clear: false, blocker, crossed, penalty: 0, ignored };
+  return { clear: true, blocker, crossed, penalty: OVER_LOW_COVER, ignored };
 }
 
 /** The bad ground in a band, if any. */
