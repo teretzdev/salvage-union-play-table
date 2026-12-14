@@ -9,7 +9,8 @@
     "preview": "vite preview --host 0.0.0.0 --port 3000",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build:pages": "tsc --noEmit && vite build --outDir docs --emptyOutDir"
+    "build:pages": "tsc --noEmit && vite build --outDir docs --emptyOutDir",
+    "check:pages": "npm run typecheck && npm test && npm run build:pages && node scripts/check-pages.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

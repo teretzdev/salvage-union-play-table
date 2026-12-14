@@ -12,9 +12,10 @@ https://teretzdev.github.io/union-walker-site/
 ## Build and check
 
     npm ci
-    npm run typecheck
-    npm test
-    npm run build
+    npm run check:pages
+
+The last command runs the typecheck, the tests and the page build, and fails
+if `docs/` does not match the build. Commit the rebuilt `docs/` when it does.
 
 ## Publish
 
@@ -23,8 +24,8 @@ GitHub Pages serves `main` + `/docs`, and `docs/` is the built page:
     npm run build:pages
     git add docs && git commit -m "Rebuild the page" && git push
 
-`.github/workflows/ci.yml` runs typecheck, tests and the page build on every
-push, and fails if `docs/` is out of date. **Actions is locked on this account
+`.github/workflows/ci.yml` runs the same command on every push, and fails if
+`docs/` is out of date. **Actions is locked on this account
 for a billing issue, so those jobs do not run yet.** Clear the billing problem
 in GitHub settings, then the checks start on their own.
 

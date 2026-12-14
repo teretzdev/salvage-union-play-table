@@ -23,11 +23,6 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - name: Typecheck
-        run: npm run typecheck
-      - name: Tests
-        run: npm test
-      - name: Build the page
-        run: npm run build:pages
-      - name: Fail if docs/ is out of date
-        run: git diff --exit-code -- docs
+      # Typecheck, tests, the page build, then a check that docs/ matches.
+      - name: Typecheck, test and rebuild docs
+        run: npm run check:pages
