@@ -16,8 +16,17 @@ https://teretzdev.github.io/union-walker-site/
     npm test
     npm run build
 
-Pushing to `main` runs `.github/workflows/ci.yml`: typecheck, tests, build. On
-`main` the same run publishes `dist` to GitHub Pages.
+## Publish
+
+GitHub Pages serves `main` + `/docs`, and `docs/` is the built page:
+
+    npm run build:pages
+    git add docs && git commit -m "Rebuild the page" && git push
+
+`.github/workflows/ci.yml` runs typecheck, tests and the page build on every
+push, and fails if `docs/` is out of date. **Actions is locked on this account
+for a billing issue, so those jobs do not run yet.** Clear the billing problem
+in GitHub settings, then the checks start on their own.
 
 The build sets its base path to `/salvage-union-play-table/`, because Pages
 serves a project site from a folder. The dev server and the tests keep `/`.

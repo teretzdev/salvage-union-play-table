@@ -1,7 +1,10 @@
 name: CI
 
-# Typecheck, test and build on every push. On main, also publish the built app
-# to GitHub Pages, so the play table has a link.
+# Typecheck, test and build on every push.
+#
+# The app is published from `docs/`, which is the built page, so this workflow
+# needs no deploy step. Note: Actions is locked on this account for a billing
+# issue, so these jobs do not run until that is cleared.
 on:
   push:
     branches: [main]
@@ -24,32 +27,7 @@ jobs:
         run: npm run typecheck
       - name: Tests
         run: npm test
-      - name: Build
-        run: npm run build
-
-  deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    needs: check
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    concurrency:
-      group: pages
-      cancel-in-progress: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - run: npm run build
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-      - id: deploy
-        uses: actions/deploy-pages@v4
+      - name: Build the page
+        run: npm run build:pages
+      - name: Fail if docs/ is out of date
+        run: git diff --exit-code -- docs
