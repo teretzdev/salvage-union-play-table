@@ -1,31 +1,48 @@
-# union-walker
+# salvage-union-play-table
 
-Two things live in this repo.
+The Salvage Union play table: React + TypeScript + Vite. One pilot, one crawler,
+a week of jobs, action scenes, and a 3D crawler you can walk through.
 
-1. The Salvage Union play table app (React + TypeScript + Vite). Its entry is
-   `index.html` and `src/main.tsx`. It needs a build step.
-2. The Union Crawler 3D site (three.js): the exterior, the bridge, the cantina
-   and the mech bay. Its copy is in `docs/` and needs no build step.
+Live: https://teretzdev.github.io/salvage-union-play-table/
 
-Old site link: https://teretzdev.github.io/union-walker/
-
-## The 3D site
-
-The site has its own repo now, and that repo is the source of truth:
+The 3D wasteland site is a separate project:
 https://github.com/teretzdev/union-walker-site
 https://teretzdev.github.io/union-walker-site/
 
-`docs/` here is a copy of it. GitHub Pages serves the root of `docs/` on `main`,
-so the old link keeps working. To change the site, change it in the site repo,
-then copy the files into `docs/` and push this repo.
+## Build and check
 
-The app also imports the 3D model builders from `src/world/legacy/`. Do not
-delete that folder: `src/world/crawler.ts` and `src/world/bay.ts` use it.
+    npm ci
+    npm run typecheck
+    npm test
+    npm run build
+
+Pushing to `main` runs `.github/workflows/ci.yml`: typecheck, tests, build. On
+`main` the same run publishes `dist` to GitHub Pages.
+
+The build sets its base path to `/salvage-union-play-table/`, because Pages
+serves a project site from a folder. The dev server and the tests keep `/`.
+
+## Where things are
+
+- `index.html`, `src/main.tsx` — the app shell.
+- `src/engine/` — rules: scenes, combat, stress, missions, pacing, terrain.
+- `src/world/` — the crawler, the wasteland and the 3D model builders.
+- `src/ui/` — screens: setup, crawler hub, play, replay.
+- `src/world/legacy/` — the crawler, cantina and mech bay builders that came
+  from the 3D site. `src/world/crawler.ts` and `src/world/bay.ts` import them.
+  Do not delete this folder.
+- `GAPS.md` — what the rules still miss, and in what order.
+
+The legs of the crawler are in `src/world/legacy/crawler.js`.
+
+A room costs one draw per material, not one per prop: each room is baked once
+at load (`src/world/legacy/merge.js`), and the hull, the deck town and the
+other two rooms are not drawn while you stand inside.
 
 ## Source of truth
 
 `main` on GitHub is the source of truth:
-https://github.com/teretzdev/union-walker
+https://github.com/teretzdev/salvage-union-play-table
 
 Each chat works in its own copy on its own branch. A copy is not part of the
 project until it is pushed to `main`.
@@ -36,9 +53,4 @@ Rules:
 2. Push to `main` when the change is ready.
 3. If a push is rejected, pull again, then push.
 4. Do not start new work from an old copy.
-
-The legs of the crawler are in `src/world/legacy/crawler.js`.
-
-A room costs one draw per material, not one per prop: each room is baked once
-at load (`src/world/legacy/merge.js`), and the hull, the deck town and the
-other two rooms are not drawn while you stand inside.
+5. Do not copy the 3D site into this repo. It has its own repo; link to it.

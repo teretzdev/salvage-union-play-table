@@ -6,3 +6,4 @@ dist
 # Local reference scans and browser check screenshots, not part of the app.
 reference/
 shots/
+dist/

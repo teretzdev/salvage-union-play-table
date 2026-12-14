@@ -8,7 +8,10 @@ const previewHosts = (process.env.PREVIEW_HOST ?? '')
   .map((h) => h.trim())
   .filter(Boolean);
 
-export default defineConfig({
+// GitHub Pages serves a project site under /<repo>/, so a built page needs that
+// prefix in its asset paths. The dev server and the tests keep the plain root.
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? '/salvage-union-play-table/' : '/',
   plugins: [react()],
   server: {
     host: '0.0.0.0',
@@ -16,4 +19,4 @@ export default defineConfig({
     // Only the exact preview hostname is allowed; no blanket allowance.
     allowedHosts: previewHosts.length ? previewHosts : undefined,
   },
-});
+}));
