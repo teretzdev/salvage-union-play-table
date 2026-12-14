@@ -4,8 +4,8 @@ Interactive 3D Union Walker site (three.js): exterior orbit, rooms, hotspots.
 
 Live site: https://teretzdev.github.io/union-walker/
 
-GitHub Pages serves the root of `main` as plain files (`.nojekyll` is in the
-repo). The page needs no build step.
+GitHub Pages serves the `gh-pages` branch as plain files, so the page needs no
+build step. Push site changes to that branch as well as to `main`.
 
 ## Source of truth
 
