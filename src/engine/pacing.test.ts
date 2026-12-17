@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Unit, Weapon } from './core';
 import { acceptRoll, beginAttack, newScene, player, type SceneState } from './scene';
-import { canFire, cooldownFor, cooldownLeft, rearm, retarget, weaponCharge } from './pacing';
+import { blockingCover, canFire, cooldownFor, cooldownLeft, rearm, retarget, weaponCharge } from './pacing';
+import type { Field } from './terrain';
 import { PREGENS } from '../data/pregens';
 import { buildEncounter } from '../data/npcs';
 
@@ -94,6 +95,37 @@ describe('canFire', () => {
     expect(canFire(short, player(far), npcs(far)[0], 0, 1000)).toBe(false);
     const together = atRange(far, 'Far');
     expect(canFire(short, player(together), npcs(together)[0], 0, 1000)).toBe(true);
+  });
+
+  it('refuses a shot through a wall between the two, but fires over a rock', () => {
+    const rail: Weapon = { id: 'rail', name: 'Railgun', damage: 4, damageType: 'SP', range: 'Long', traits: [] };
+    // Crew at Close, foe at Long: Medium is the band between them.
+    const close = atRange(scene(), 'Close');
+    const start = wreck(close, npcs(close)[0].id, { range: 'Long' });
+    const wall: Field = { covers: [{ id: 'w', band: 'Medium', side: 'npc', kind: 'wall' }], hazards: [] };
+    const rock: Field = { covers: [{ id: 'r', band: 'Medium', side: 'npc', kind: 'rock' }], hazards: [] };
+    const target = npcs(start)[0];
+    expect(canFire(rail, player(start), target, 0, 1000, wall)).toBe(false);
+    expect(canFire(rail, player(start), target, 0, 1000, rock)).toBe(true);
+    // Snipe goes right past the wall, so the trigger still works.
+    expect(canFire({ ...rail, traits: ['Snipe'] }, player(start), target, 0, 1000, wall)).toBe(true);
+  });
+});
+
+describe('blockingCover', () => {
+  it('names the tall cover on the line, and ignores low cover or a wall out of reach', () => {
+    const rail: Weapon = { id: 'rail', name: 'Railgun', damage: 4, damageType: 'SP', range: 'Long', traits: [] };
+    const close = atRange(scene(), 'Close');
+    const start = wreck(close, npcs(close)[0].id, { range: 'Long' });
+    const wall: Field = { covers: [{ id: 'w', band: 'Medium', side: 'npc', kind: 'wall' }], hazards: [] };
+    const rock: Field = { covers: [{ id: 'r', band: 'Medium', side: 'npc', kind: 'rock' }], hazards: [] };
+    const target = npcs(start)[0];
+    expect(blockingCover([rail], player(start), target, wall)?.kind).toBe('wall');
+    expect(blockingCover([rail], player(start), target, rock)).toBeNull();
+    expect(blockingCover([{ ...rail, traits: ['Snipe'] }], player(start), target, wall)).toBeNull();
+    // A short gun cannot reach the foe at Long, so the wall is not what stops it.
+    const short: Weapon = { ...rail, id: 'short', range: 'Close' };
+    expect(blockingCover([short], player(start), target, wall)).toBeNull();
   });
 });
 

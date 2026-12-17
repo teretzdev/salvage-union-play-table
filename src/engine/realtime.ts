@@ -217,6 +217,12 @@ export function fireNow(
   if (state.foot) return { state, shot: null };
   const weapon = me.weapons.find((w) => w.id === weaponId);
   if (!weapon) return { state, shot: null };
+  // Tall cover on the line stops the shot before the die is rolled: the HUD
+  // refuses it, so no log line is written for a trigger pull that cannot happen.
+  const target = state.units.find((u) => u.id === targetId);
+  if (!target || !sightLine(weapon, state.field, me.range, target.range).clear) {
+    return { state, shot: null };
+  }
 
   // The turn flags are what gate the rules atoms; clear them for this action.
   let next: SceneState = { ...state, turn: 'union', acted: false, moved: false, pushed: false, pending: null };

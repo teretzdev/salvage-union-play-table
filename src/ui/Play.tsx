@@ -14,8 +14,8 @@ import {
   type SceneState,
 } from '../engine/scene';
 import { fireNow, hazards, moveNow, npcVolley, reboot, threatFor, vent, type Shot } from '../engine/realtime';
-import { COVER_SAVE, coverAt, hazardAt } from '../engine/terrain';
-import { canFire, rearm, retarget, weaponCharge } from '../engine/pacing';
+import { COVER_SAVE, COVER_WORD, coverAt, hazardAt, sightLine } from '../engine/terrain';
+import { blockingCover, canFire, rearm, retarget, weaponCharge } from '../engine/pacing';
 import { record, serialise, startRecording, type FightRecording } from '../engine/recorder';
 import { PREGENS } from '../data/pregens';
 import { GEAR } from '../data/catalogue';
@@ -202,6 +202,10 @@ export default function Play({ state, setState, onReturn, resume = false, inset 
   const myCover = coverAt(state.field, myBand, 'union');
   const theirCover = chosen ? coverAt(state.field, chosen.range, 'npc') : null;
   const groundHazard = hazardAt(state.field, myBand);
+  // Tall cover in a band between the two blocks the line: the target panel
+  // names the cover that stops the shot.
+  const shooter = state.foot ? { ...me, range: myBand } : me;
+  const blocker = chosen ? blockingCover(me.weapons, shooter, chosen, state.field) : null;
 
   /** One attack: roll, Push and consequence all resolve before the next tick. */
   const fire = (weaponId: string) => {
@@ -211,7 +215,7 @@ export default function Play({ state, setState, onReturn, resume = false, inset 
     const targetUnit = current.units.find((u) => u.id === target) ?? null;
     const firedAt = performance.now();
     if (!liveNow || locked || !weapon || !targetUnit) return;
-    if (!canFire(weapon, meNow, targetUnit, cool.current[weaponId], firedAt)) return;
+    if (!canFire(weapon, meNow, targetUnit, cool.current[weaponId], firedAt, current.field)) return;
 
     const result = fireNow(current, targetUnit.id, weaponId, pushArmed, penalty);
     live.current = result.state;
@@ -434,6 +438,14 @@ export default function Play({ state, setState, onReturn, resume = false, inset 
               </button>
             );
           })}
+        {chosen && blocker && (
+          <p className="foe-block" role="status">
+            <strong>No line of sight</strong>
+            <span>
+              {COVER_WORD[blocker.kind]} blocks the line to {chosen.name}.
+            </span>
+          </p>
+        )}
         <div className="hud-bands">
           {RANGE_BANDS.map((band) => (
             <span key={band} className={me.range === band ? 'on' : ''}>
@@ -493,7 +505,9 @@ export default function Play({ state, setState, onReturn, resume = false, inset 
 
         <ul className="rail-weapons">
           {me.weapons.map((w) => {
-            const ready = liveNow && canFire(w, me, chosen, cool.current[w.id], now);
+            const sight = chosen ? sightLine(w, state.field, myBand, chosen.range) : null;
+            const blockedBy = sight && !sight.clear ? sight.blocker : null;
+            const ready = liveNow && canFire(w, me, chosen, cool.current[w.id], now, state.field);
             const charge = weaponCharge(w, cool.current[w.id], now);
             return (
               <li key={w.id}>
@@ -501,7 +515,13 @@ export default function Play({ state, setState, onReturn, resume = false, inset 
                   className={`weapon ${ready ? 'ready' : ''} ${me.extraAction ? 'surge' : ''}`}
                   onClick={() => fire(w.id)}
                   disabled={!ready || locked || !!state.foot}
-                  title={me.extraAction ? 'Reactor Overdrive: the next shot skips its recycle' : w.name}
+                  title={
+                    blockedBy
+                      ? `No line of sight: ${COVER_WORD[blockedBy.kind].toLowerCase()} in the way`
+                      : me.extraAction
+                        ? 'Reactor Overdrive: the next shot skips its recycle'
+                        : w.name
+                  }
                 >
                   <span className="w-dmg">{w.damage}</span>
                   <span className="w-body">

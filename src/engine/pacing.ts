@@ -4,6 +4,7 @@
 // the HUD is testable without timers, like the rest of the engine.
 import { canReach } from './combat';
 import type { Unit, Weapon } from './core';
+import { sightLine, type Cover, type Field } from './terrain';
 
 /** Recycle time for a weapon, longer for the ones that run hot. */
 export const cooldownFor = (heat = 0): number => 950 + heat * 180;
@@ -28,7 +29,8 @@ export const weaponCharge = (
 
 /**
  * Whether pulling the trigger does anything: the reactor is up, the weapon is
- * recycled (or the Overdrive surge is burning), the target is live and in reach.
+ * recycled (or the Overdrive surge is burning), the target is live and in reach,
+ * and no tall cover stands on the line between them.
  */
 export const canFire = (
   weapon: Weapon,
@@ -36,11 +38,35 @@ export const canFire = (
   target: Unit | null | undefined,
   readyAt = 0,
   now = 0,
+  field?: Field,
 ): boolean => {
   if (me.shutdown) return false;
   // A Reactor Overdrive banks one action: the next shot skips its recycle.
   const ready = me.extraAction === true || cooldownLeft(readyAt, now) === 0;
-  return ready && !!target && !target.destroyed && !target.inoperable && canReach(weapon, me, target);
+  if (!ready || !target || target.destroyed || target.inoperable) return false;
+  if (!canReach(weapon, me, target)) return false;
+  return sightLine(weapon, field, me.range, target.range).clear;
+};
+
+/**
+ * The cover that blocks the line to the target, if one does. Only a weapon that
+ * can reach the target counts, and only tall cover in a band between the two
+ * blocks; a weapon that goes over cover (Snipe, Area Effect) is not stopped.
+ * The target panel uses this to say why the shot is refused.
+ */
+export const blockingCover = (
+  weapons: readonly Weapon[],
+  me: Unit,
+  target: Unit | null | undefined,
+  field?: Field,
+): Cover | null => {
+  if (!target || target.destroyed || target.inoperable) return null;
+  for (const weapon of weapons) {
+    if (!canReach(weapon, me, target)) continue;
+    const sight = sightLine(weapon, field, me.range, target.range);
+    if (!sight.clear) return sight.blocker;
+  }
+  return null;
 };
 
 /** The crosshair after a kill: the same foe while it stands, else the next live one. */

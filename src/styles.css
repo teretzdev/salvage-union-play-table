@@ -1868,6 +1868,25 @@ button.job:disabled {
   font-size: 0.52rem;
   color: rgba(242, 233, 220, 0.6);
 }
+.foe-block {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 6px 9px;
+  border: 1px solid rgba(226, 84, 44, 0.7);
+  border-radius: 4px 10px 10px 4px;
+  background: linear-gradient(90deg, rgba(40, 14, 8, 0.72), rgba(16, 9, 6, 0.32));
+  color: #ffd0bf;
+  font-size: 0.6rem;
+  line-height: 1.35;
+}
+.foe-block strong {
+  font-family: ui-monospace, monospace;
+  font-size: 0.52rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffb79f;
+}
 .hud-bands {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -2819,6 +2838,12 @@ button.job:disabled {
   .foe {
     flex: 0 0 auto;
     min-width: 148px;
+  }
+  .foe-block {
+    flex: 0 0 auto;
+    min-width: 148px;
+    max-width: 220px;
+    align-content: center;
   }
   .hud-feed {
     display: none;

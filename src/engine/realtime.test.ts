@@ -106,6 +106,21 @@ describe('fireNow', () => {
     expect(lastLog(state)).toContain('Not enough Energy');
   });
 
+  it('refuses a shot through a wall between the two, and writes nothing', () => {
+    const start = scene(3);
+    const target = foe(start);
+    const rail: Weapon = { id: 'rail', name: 'Railgun', damage: 4, damageType: 'SP', range: 'Long', traits: [] };
+    const armed = arm(start, rail, { range: 'Close' });
+    const behind: SceneState = {
+      ...armed,
+      field: { covers: [{ id: 'w', band: 'Medium', side: 'npc', kind: 'wall' }], hazards: [] },
+      units: armed.units.map((u) => (u.id === target.id ? { ...u, range: 'Long' as const } : u)),
+    };
+    const { state, shot } = fireNow(behind, target.id, 'rail', false);
+    expect(shot).toBeNull();
+    expect(state).toBe(behind);
+  });
+
   it('does nothing outside a live scene', () => {
     const won: SceneState = { ...scene(3), phase: 'aftermath', status: 'won' };
     const { state, shot } = fireNow(won, foe(won).id, 'autocannon', false);
