@@ -49,6 +49,24 @@ export const canFire = (
 };
 
 /**
+ * The cover that blocks this weapon's line to the target, if it can reach the
+ * target and tall cover stands between them. A weapon that goes over cover
+ * (Snipe, Area Effect) is not stopped, and one out of range is not blocked by
+ * the wall between.
+ */
+export const blockingCoverFor = (
+  weapon: Weapon,
+  me: Unit,
+  target: Unit | null | undefined,
+  field?: Field,
+): Cover | null => {
+  if (!target || target.destroyed || target.inoperable) return null;
+  if (!canReach(weapon, me, target)) return null;
+  const sight = sightLine(weapon, field, me.range, target.range);
+  return sight.clear ? null : sight.blocker;
+};
+
+/**
  * The cover that blocks the line to the target, if one does. Only a weapon that
  * can reach the target counts, and only tall cover in a band between the two
  * blocks; a weapon that goes over cover (Snipe, Area Effect) is not stopped.
@@ -60,11 +78,9 @@ export const blockingCover = (
   target: Unit | null | undefined,
   field?: Field,
 ): Cover | null => {
-  if (!target || target.destroyed || target.inoperable) return null;
   for (const weapon of weapons) {
-    if (!canReach(weapon, me, target)) continue;
-    const sight = sightLine(weapon, field, me.range, target.range);
-    if (!sight.clear) return sight.blocker;
+    const blocker = blockingCoverFor(weapon, me, target, field);
+    if (blocker) return blocker;
   }
   return null;
 };

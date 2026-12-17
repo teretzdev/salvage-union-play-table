@@ -7,6 +7,7 @@ import {
   footAction,
   objectiveLabel,
   player,
+  pushLine,
   remount,
   useAbility,
   useGear,
@@ -14,8 +15,8 @@ import {
   type SceneState,
 } from '../engine/scene';
 import { fireNow, hazards, moveNow, npcVolley, reboot, threatFor, vent, type Shot } from '../engine/realtime';
-import { COVER_SAVE, COVER_WORD, coverAt, hazardAt, sightLine } from '../engine/terrain';
-import { blockingCover, canFire, rearm, retarget, weaponCharge } from '../engine/pacing';
+import { COVER_SAVE, COVER_WORD, coverAt, hazardAt } from '../engine/terrain';
+import { blockingCover, blockingCoverFor, canFire, rearm, retarget, weaponCharge } from '../engine/pacing';
 import { record, serialise, startRecording, type FightRecording } from '../engine/recorder';
 import { PREGENS } from '../data/pregens';
 import { GEAR } from '../data/catalogue';
@@ -206,6 +207,26 @@ export default function Play({ state, setState, onReturn, resume = false, inset 
   // names the cover that stops the shot.
   const shooter = state.foot ? { ...me, range: myBand } : me;
   const blocker = chosen ? blockingCover(me.weapons, shooter, chosen, state.field) : null;
+  // The HUD refuses the blocked shot, so the feed says why when the line closes:
+  // once per target, blocker and band, so a redraw never repeats it.
+  const sightKey = chosen && blocker ? `${chosen.id}:${blocker.id}:${myBand}` : null;
+  const saidSight = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sightKey) {
+      saidSight.current = null;
+      return;
+    }
+    if (!liveNow || saidSight.current === sightKey || !chosen || !blocker) return;
+    saidSight.current = sightKey;
+    setState((s) => ({
+      ...s,
+      log: pushLine(
+        s.log,
+        'system',
+        `No line of sight: ${COVER_WORD[blocker.kind].toLowerCase()} blocks the line to ${chosen.name}.`,
+      ),
+    }));
+  }, [sightKey, liveNow, chosen, blocker, setState]);
 
   /** One attack: roll, Push and consequence all resolve before the next tick. */
   const fire = (weaponId: string) => {
@@ -441,9 +462,7 @@ export default function Play({ state, setState, onReturn, resume = false, inset 
         {chosen && blocker && (
           <p className="foe-block" role="status">
             <strong>No line of sight</strong>
-            <span>
-              {COVER_WORD[blocker.kind]} blocks the line to {chosen.name}.
-            </span>
+            <span>{`${COVER_WORD[blocker.kind]} blocks the line to ${chosen.name}.`}</span>
           </p>
         )}
         <div className="hud-bands">
@@ -505,8 +524,9 @@ export default function Play({ state, setState, onReturn, resume = false, inset 
 
         <ul className="rail-weapons">
           {me.weapons.map((w) => {
-            const sight = chosen ? sightLine(w, state.field, myBand, chosen.range) : null;
-            const blockedBy = sight && !sight.clear ? sight.blocker : null;
+            // Only name the cover when this weapon could reach the target,
+            // so a short gun does not blame the wall for being out of range.
+            const blockedBy = blockingCoverFor(w, shooter, chosen, state.field);
             const ready = liveNow && canFire(w, me, chosen, cool.current[w.id], now, state.field);
             const charge = weaponCharge(w, cool.current[w.id], now);
             return (
@@ -517,7 +537,7 @@ export default function Play({ state, setState, onReturn, resume = false, inset 
                   disabled={!ready || locked || !!state.foot}
                   title={
                     blockedBy
-                      ? `No line of sight: ${COVER_WORD[blockedBy.kind].toLowerCase()} in the way`
+                      ? `No line of sight: ${COVER_WORD[blockedBy.kind].toLowerCase()} is in the way`
                       : me.extraAction
                         ? 'Reactor Overdrive: the next shot skips its recycle'
                         : w.name

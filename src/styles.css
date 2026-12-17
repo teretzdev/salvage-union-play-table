@@ -2840,6 +2840,8 @@ button.job:disabled {
     min-width: 148px;
   }
   .foe-block {
+    /* First in the strip, so the block is readable before the target cards. */
+    order: -1;
     flex: 0 0 auto;
     min-width: 148px;
     max-width: 220px;

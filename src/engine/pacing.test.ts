@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Unit, Weapon } from './core';
 import { acceptRoll, beginAttack, newScene, player, type SceneState } from './scene';
-import { blockingCover, canFire, cooldownFor, cooldownLeft, rearm, retarget, weaponCharge } from './pacing';
+import { blockingCover, blockingCoverFor, canFire, cooldownFor, cooldownLeft, rearm, retarget, weaponCharge } from './pacing';
 import type { Field } from './terrain';
 import { PREGENS } from '../data/pregens';
 import { buildEncounter } from '../data/npcs';
@@ -126,6 +126,17 @@ describe('blockingCover', () => {
     // A short gun cannot reach the foe at Long, so the wall is not what stops it.
     const short: Weapon = { ...rail, id: 'short', range: 'Close' };
     expect(blockingCover([short], player(start), target, wall)).toBeNull();
+  });
+
+  it('does not blame cover for a weapon that cannot reach the target', () => {
+    const rail: Weapon = { id: 'rail', name: 'Railgun', damage: 4, damageType: 'SP', range: 'Long', traits: [] };
+    const short: Weapon = { ...rail, id: 'short', name: 'Ram', range: 'Close' };
+    const close = atRange(scene(), 'Close');
+    const start = wreck(close, npcs(close)[0].id, { range: 'Long' });
+    const wall: Field = { covers: [{ id: 'w', band: 'Medium', side: 'npc', kind: 'wall' }], hazards: [] };
+    const target = npcs(start)[0];
+    expect(blockingCoverFor(rail, player(start), target, wall)?.kind).toBe('wall');
+    expect(blockingCoverFor(short, player(start), target, wall)).toBeNull();
   });
 });
 
