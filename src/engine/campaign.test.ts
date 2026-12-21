@@ -3,7 +3,10 @@ import {
   UPKEEP,
   applyScene,
   bankTotal,
+  buyCostOf,
+  buyItem,
   campaignUnit,
+  collectScrap,
   chassisRepairCost,
   craftCostOf,
   craftItem,
@@ -16,15 +19,18 @@ import {
   emptyBank,
   freeSlots,
   loadCampaign,
+  lootSite,
   mountItem,
   newCampaign,
   payFrom,
   payUpkeep,
   repairChassis,
+  restAtCamp,
   restCrew,
   restoreStructure,
   saveCampaign,
   scrapItem,
+  setTrailRoute,
   slotsUsed,
   structureCost,
   unmountItem,
@@ -330,6 +336,71 @@ describe('save files and resumable fights', () => {
     expect(back?.board.length).toBe(c.board.length);
     expect(back?.board[0].encounterId).toBeTruthy();
     expect(back?.standing).toEqual({});
+  });
+});
+
+describe('the crawler shop and the open trail', () => {
+  it('sells a part at three times salvage value and racks it on the shelf', () => {
+    const item = GEAR['Floodlights'];
+    const price = buyCostOf('Floodlights');
+    expect(price).toEqual({ tech: item.tech, amount: item.salvage * 3 });
+    const rich: Campaign = { ...newCampaign(soldier()), scrap: { ...emptyBank(), [price.tech]: price.amount } };
+    const bought = buyItem(rich, 'Floodlights');
+    expect(bought.stores).toEqual(['Floodlights']);
+    expect(bankTotal(bought.scrap)).toBe(0);
+    expect(bought.log[bought.log.length - 1].text).toContain('bought');
+  });
+
+  it('will not sell when the bank is short', () => {
+    const poor = newCampaign(soldier());
+    expect(buyItem(poor, 'Floodlights')).toBe(poor);
+    const item = GEAR['Mini Mortar'];
+    const short: Campaign = {
+      ...newCampaign(soldier()),
+      scrap: { ...emptyBank(), [item.tech]: buyCostOf('Mini Mortar').amount - 1 },
+    };
+    expect(buyItem(short, 'Mini Mortar')).toBe(short);
+  });
+
+  it('banks scrap found on the trail and keeps the route with its used places', () => {
+    const c = newCampaign(soldier());
+    expect(c.trail).toEqual({ seed: 0, looted: [] });
+    const richer = collectScrap(c, { tech: 2, amount: 3 }, 'Found scrap.');
+    expect(richer.scrap[2]).toBe(3);
+    expect(richer.scrap[1]).toBe(0);
+    const routed = setTrailRoute(richer, 4242);
+    expect(routed.trail).toEqual({ seed: 4242, looted: [] });
+    const used = lootSite(routed, 's1-1');
+    expect(used.trail.looted).toEqual(['s1-1']);
+    expect(lootSite(used, 's1-1').trail.looted).toEqual(['s1-1']);
+    // the earlier campaigns are untouched
+    expect(c.scrap[2]).toBe(0);
+    expect(routed.scrap[2]).toBe(3);
+    expect(routed.trail.looted).toEqual([]);
+  });
+
+  it('rests the pilot at a camp fire down to zero stress', () => {
+    const hurt: Campaign = { ...newCampaign(soldier()), pilotStress: 3 };
+    expect(restAtCamp(hurt).pilotStress).toBe(1);
+    const calm: Campaign = { ...hurt, pilotStress: 1 };
+    expect(restAtCamp(calm).pilotStress).toBe(0);
+    const fresh: Campaign = { ...hurt, pilotStress: 0 };
+    expect(restAtCamp(fresh)).toBe(fresh);
+  });
+
+  it('keeps the trail in a save file and fills it in for older saves', () => {
+    const c = lootSite(setTrailRoute(newCampaign(soldier()), 777), 's2-1');
+    expect(importSave(exportSave(c))?.trail).toEqual({ seed: 777, looted: ['s2-1'] });
+    const map = new Map<string, string>();
+    const store = {
+      getItem: (key: string) => map.get(key) ?? null,
+      setItem: (key: string, value: string) => void map.set(key, value),
+      removeItem: (key: string) => void map.delete(key),
+    };
+    const { trail, ...old } = newCampaign(soldier());
+    void trail;
+    store.setItem('salvage-union:crawler:v1', JSON.stringify(old));
+    expect(loadCampaign(store)?.trail).toEqual({ seed: 0, looted: [] });
   });
 });
 

@@ -30,6 +30,14 @@ export interface CampaignSceneRecord {
   scrap: number;
 }
 
+/** The open trail around the crawler: its route seed and what is used up. */
+export interface TrailState {
+  /** Route seed. 0 means the crew has not picked one yet. */
+  seed: number;
+  /** Place ids already stripped, opened or rested at on this route. */
+  looted: string[];
+}
+
 export interface Campaign {
   version: 1;
   pilotId: string;
@@ -69,6 +77,8 @@ export interface Campaign {
   standing: Standing;
   log: CampaignLogLine[];
   scenes: CampaignSceneRecord[];
+  /** The open trail: the current route and what the crew used up on it. */
+  trail: TrailState;
 }
 
 export interface Cost {
@@ -136,6 +146,13 @@ export const scrapValueOf = (name: string): Cost => {
   return { tech: (item?.tech ?? 1) as TechLevel, amount: item?.salvage ?? 1 };
 };
 
+/** Traders ask three times salvage value: one more than the workshop's craft cost. */
+export const TRADE_MARKUP = 3;
+export const buyCostOf = (name: string): Cost => {
+  const item = GEAR[name];
+  return { tech: (item?.tech ?? 1) as TechLevel, amount: (item?.salvage ?? 1) * TRADE_MARKUP };
+};
+
 // ---------------------------------------------------------------- lifecycle
 
 export function newCampaign(pregen: Pregen): Campaign {
@@ -169,6 +186,7 @@ export function newCampaign(pregen: Pregen): Campaign {
       },
     ],
     scenes: [],
+    trail: { seed: 0, looted: [] },
   };
 }
 
@@ -182,6 +200,7 @@ const copy = (c: Campaign): Campaign => ({
   standing: { ...c.standing },
   log: [...c.log],
   scenes: [...c.scenes],
+  trail: { seed: c.trail.seed, looted: [...c.trail.looted] },
 });
 
 const say = (c: Campaign, text: string): Campaign => ({ ...c, log: [...c.log, { week: c.week, text }] });
@@ -289,6 +308,50 @@ export function craftItem(c: Campaign, name: string): Campaign {
     { ...c, scrap: bank, stores: [...c.stores, name] },
     `${item.name} crafted for ${cost.amount} Tech ${cost.tech} scrap and racked on the parts shelf.`,
   );
+}
+
+/** Buys a part from the crawler's quartermaster or a trail trader. */
+export function buyItem(c: Campaign, name: string): Campaign {
+  const item = GEAR[name];
+  if (!item) return c;
+  const cost = buyCostOf(name);
+  const bank = payFrom(c.scrap, cost.tech, cost.amount);
+  if (!bank) return c;
+  return say(
+    { ...c, scrap: bank, stores: [...c.stores, name] },
+    `${item.name} bought for ${cost.amount} Tech ${cost.tech} scrap and racked on the parts shelf.`,
+  );
+}
+
+/** Banks scrap found out on the trail. */
+export function collectScrap(c: Campaign, cost: Cost, line: string): Campaign {
+  const next = copy(c);
+  const tech = Math.min(6, Math.max(1, Math.round(cost.tech))) as TechLevel;
+  next.scrap[tech] += cost.amount;
+  return say(next, line);
+}
+
+/** A fire on the trail: rest takes 2 Stress off the Pilot, no week spent. */
+export function restAtCamp(c: Campaign): Campaign {
+  if (c.pilotStress <= 0) return c;
+  const next = copy(c);
+  next.pilotStress = Math.max(0, c.pilotStress - 2);
+  return say(next, 'A few hours by the trail fire: Pilot Stress down 2.');
+}
+
+/** Marks a trail place as used up on the current route. */
+export function lootSite(c: Campaign, id: string): Campaign {
+  if (c.trail.looted.includes(id)) return c;
+  const next = copy(c);
+  next.trail.looted.push(id);
+  return next;
+}
+
+/** Picks a new route out of the crawler: fresh places, nothing used up yet. */
+export function setTrailRoute(c: Campaign, seed: number): Campaign {
+  const next = copy(c);
+  next.trail = { seed, looted: [] };
+  return next;
 }
 
 /** Free Slots left on the chassis, per kind. */
@@ -484,6 +547,13 @@ function hydrate(parsed: Campaign): Campaign {
         ? parsed.board
         : generateBoard(parsed.week, seedFor(parsed.pilotId)),
     standing: parsed.standing && typeof parsed.standing === 'object' ? parsed.standing : {},
+    trail:
+      parsed.trail && typeof parsed.trail === 'object' && typeof parsed.trail.seed === 'number' && Array.isArray(parsed.trail.looted)
+        ? {
+            seed: parsed.trail.seed,
+            looted: parsed.trail.looted.filter((id): id is string => typeof id === 'string'),
+          }
+        : { seed: 0, looted: [] },
   };
 }
 

@@ -28,14 +28,14 @@ Status: **done** items were closed in the rules pass; the rest are open.
 ### Salvage and scrap
 - **P1 — Wrecks auto-salvage at half value.** No Salvaging roll, no Nuts and Bolts table, no damaged-gear condition.
 - **P1 — Cargo Capacity is unused.** No loot pickup, no load limit, no hauler.
-- **P2 — No scrap conversion or trading.** Scrap is only earned and spent.
+- **done — Trading.** The crawler's Quartermaster and trail traders buy and sell gear at 3× salvage value; the workshop still crafts at 2×. Still missing: selling worked gear back at a markup, and cargo hauling.
 
 ## 2. Campaign layer
 
 - **done — Crawler sheet (basic).** Tech Level, crew, XP, Pilot AP and a Tech Level upgrade live in Downtime. The workshop is gated by crawler Tech Level.
 - **done — Advancement.** XP raises Pilot AP; crawler Tech Level raises what can be built.
 - **P1 — Downtime is thin.** Upkeep, weld SP, repair chassis, Medbay week, craft, crawler upgrade. No training, recruiting, trading, scavenging runs or downtime activities.
-- **P1 — No travel or world map.** Six sites and ten faces exist as text; the crawler never moves and sites never change.
+- **P1 — Open trail (basic).** A seeded, tight map of places around the crawler: hub and spoke, clusters on each spoke and a linear spur at times (see OPEN_WORLD.md). The frame walks the map, traders sell gear, wrecks and caches give scrap, camps take Stress off, relays give a rumour. Still missing: collisions, dust hazards, fights on the trail and a real hull at the hub.
 - **P1 — Missions are one-shot.** Four offers a week from four fixed encounters. No chains, deadlines, escalating consequences or faction play.
 - **P1 — No custom Pilot or Mech.** Six pregens only. No background / ideal / flaw / keepsake creation, no chassis choice.
 - **P2 — Gear catalogue is the quickstart subset** (~45 items). No full core-book catalogue, no buying, no damaged condition.

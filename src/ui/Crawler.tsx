@@ -16,7 +16,9 @@ import MechBay from './crawler/MechBay';
 import Downtime from './crawler/Downtime';
 import Workshop from './crawler/Workshop';
 import Sites from './crawler/Sites';
+import Shop from './crawler/Shop';
 import Log from './crawler/Log';
+import Trail from './Trail';
 
 interface Props {
   campaign: Campaign;
@@ -31,7 +33,7 @@ interface Props {
   arrive?: string | null;
 }
 
-type PanelId = 'board' | 'bay' | 'downtime' | 'workshop' | 'sites' | 'log' | 'files' | 'display';
+type PanelId = 'board' | 'bay' | 'downtime' | 'workshop' | 'sites' | 'shop' | 'log' | 'files' | 'display';
 
 // The rooms inside the crawler are part of the game: each one opens the module
 // that belongs to it, so the bridge, the cantina and the bay are places you go.
@@ -73,6 +75,8 @@ export default function Crawler({ campaign, onChange, onDeploy, onReset, onRepla
   const [quality, setQuality] = useState<Quality>(() => loadQuality());
   // Where the camera stands: outside the hull, or in one of its rooms.
   const [view, setView] = useState<CrawlerView>(startView);
+  // Out on the open trail: the hub gives way to the walk for a while.
+  const [walking, setWalking] = useState(false);
   // Close the popup on a choice, so the hub itself shows the new detail.
   const choose = (next: Quality) => {
     setQuality(next);
@@ -140,6 +144,20 @@ export default function Crawler({ campaign, onChange, onDeploy, onReset, onRepla
   const canDeploy = deployable(campaign);
   const close = () => setPanel(null);
 
+  if (walking) {
+    return (
+      <Trail
+        campaign={campaign}
+        pregen={pregen}
+        variant={walkerVariantFor(mech.name)}
+        damaged={damaged}
+        gear={fit}
+        onChange={onChange}
+        onExit={() => setWalking(false)}
+      />
+    );
+  }
+
   const exportRun = () => {
     const blob = new Blob([exportSave(campaign)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -168,13 +186,15 @@ export default function Crawler({ campaign, onChange, onDeploy, onReset, onRepla
     }
   };
 
-  const modules: { id: PanelId; kicker: string; title: string }[] = [
-    { id: 'display', kicker: 'Display', title: QUALITY[quality].label },
+  const modules: { id: PanelId | 'trail'; kicker: string; title: string }[] = [
+    { id: 'trail', kicker: 'Open world', title: 'Walk the trail' },
+    { id: 'shop', kicker: 'Quartermaster', title: 'Trade gear' },
     { id: 'bay', kicker: 'Mech bay', title: mech.name },
     { id: 'downtime', kicker: 'Downtime', title: campaign.upkeepPaid ? 'Crawler fed' : 'Upkeep due' },
     { id: 'workshop', kicker: 'Workshop', title: 'Craft parts' },
     { id: 'sites', kicker: 'Sites', title: `${WORLD_NPCS.length} faces` },
     { id: 'log', kicker: 'Log', title: `${campaign.log.length} ${campaign.log.length === 1 ? 'entry' : 'entries'}` },
+    { id: 'display', kicker: 'Display', title: QUALITY[quality].label },
   ];
 
   return (
@@ -313,7 +333,11 @@ export default function Crawler({ campaign, onChange, onDeploy, onReset, onRepla
           <strong>Take a job</strong>
         </button>
         {modules.map((module) => (
-          <button key={module.id} className="dock-btn" onClick={() => setPanel(module.id)}>
+          <button
+            key={module.id}
+            className={'dock-btn' + (module.id === 'trail' ? ' open-world' : '')}
+            onClick={() => (module.id === 'trail' ? setWalking(true) : setPanel(module.id))}
+          >
             <span>{module.kicker}</span>
             <strong>{module.title}</strong>
           </button>
@@ -353,6 +377,12 @@ export default function Crawler({ campaign, onChange, onDeploy, onReset, onRepla
       {panel === 'sites' && (
         <Dialog kicker="Open world" title="Sites and faces" wide onClose={close}>
           <Sites standing={campaign.standing} />
+        </Dialog>
+      )}
+
+      {panel === 'shop' && (
+        <Dialog kicker="Quartermaster" title="Trading post" wide onClose={close}>
+          <Shop campaign={campaign} onChange={onChange} />
         </Dialog>
       )}
 
