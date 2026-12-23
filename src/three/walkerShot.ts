@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { buildWalker, type WalkerOptions, type WalkerTone, type WalkerVariant } from './walkerModel';
+import { DEFAULT_SPEC, type MechSpec } from './mechSpec';
 
 const PX = 720;
 const FOV = 30;
@@ -71,8 +72,8 @@ function prepare() {
 }
 
 /** Renders the walker once and returns a data URL, or null if WebGL is unavailable. */
-export function walkerShot({ variant = 'heavy', tone = 'union', damaged = false }: WalkerOptions = {}): string | null {
-  const key = `${variant}:${tone}:${damaged ? 'hurt' : 'whole'}`;
+export function walkerShot({ variant = 'heavy', spec, tone = 'union', damaged = false }: WalkerOptions = {}): string | null {
+  const key = `${spec?.id ?? variant}:${tone}:${damaged ? 'hurt' : 'whole'}`;
   const cached = shots.get(key);
   if (cached) return cached;
 
@@ -84,7 +85,7 @@ export function walkerShot({ variant = 'heavy', tone = 'union', damaged = false 
   }
   if (!renderer || !scene || !camera) return null;
 
-  const group = buildWalker({ variant, tone, damaged });
+  const group = buildWalker({ variant, spec: spec ?? DEFAULT_SPEC, tone, damaged });
   scene.add(group);
 
   // frame the silhouette whatever the variant's size and guns do to the bounds

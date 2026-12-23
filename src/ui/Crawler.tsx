@@ -4,12 +4,13 @@ import { pregenById } from '../data/pregens';
 import { bankTotal, deployable, exportSave, importSave, type Campaign } from '../engine/campaign';
 import type { Mission } from '../engine/missions';
 import { parseRecording, type FightRecording } from '../engine/recorder';
+import type { RunRecord } from '../engine/record';
 import { QUALITY, QUALITY_ORDER, loadQuality, saveQuality, savedQuality, type Quality } from '../world/quality';
 import type { CrawlerView, RoomState } from '../world/crawler';
 import { conditionLabel, conditionsFor } from '../world/conditions';
 import { Gauge } from './Instruments';
 import { World } from './World';
-import { walkerVariantFor } from './Walker';
+import { mechSpecFor } from '../three/mechSpec';
 import Dialog from './crawler/Dialog';
 import JobBoard from './crawler/JobBoard';
 import MechBay from './crawler/MechBay';
@@ -20,6 +21,8 @@ import Log from './crawler/Log';
 
 interface Props {
   campaign: Campaign;
+  /** The record kept across runs, for the run-over screen. */
+  record: RunRecord;
   onChange: (c: Campaign) => void;
   /** `from` is the room the crew deployed from; the bridge fights on its holomap. */
   onDeploy: (encounterId: string, seed: number, mission: Mission | undefined, from: CrawlerView) => void;
@@ -64,7 +67,7 @@ const ROOMS: Record<
 
 const VIEWS: CrawlerView[] = ['exterior', 'bridge', 'cantina', 'mechbay'];
 
-export default function Crawler({ campaign, onChange, onDeploy, onReset, onReplay, startView = 'exterior', arrive = null }: Props) {
+export default function Crawler({ campaign, record, onChange, onDeploy, onReset, onReplay, startView = 'exterior', arrive = null }: Props) {
   const pregen = pregenById(campaign.pilotId);
   const [panel, setPanel] = useState<PanelId | null>(null);
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 90000) + 10000);
@@ -123,6 +126,66 @@ export default function Crawler({ campaign, onChange, onDeploy, onReset, onRepla
   }
 
   const mech = pregen.mech;
+
+  // A dead Pilot ends the run: the crawler shows the final log and the record
+  // across runs, and the only way on is a new crew.
+  if (campaign.dead) {
+    return (
+      <main className="crawler run-over">
+        <div className="crawler-grade" aria-hidden="true" />
+        <section className="run-over-card">
+          <span className="brief-kicker">
+            Crawler #279 &middot; Week {campaign.week}
+          </span>
+          <h2>{pregen.callsign} is gone</h2>
+          <p className="muted small">
+            The {mech.name} came home empty, and {pregen.callsign} did not come home at all. This crew&rsquo;s run is
+            over.
+          </p>
+          <h3>Final log</h3>
+          <ul className="run-over-log">
+            {campaign.log
+              .slice(-8)
+              .reverse()
+              .map((line, i) => (
+                <li key={`${line.week}-${i}`}>
+                  <b>Week {line.week}</b> {line.text}
+                </li>
+              ))}
+          </ul>
+          <h3>The record so far</h3>
+          <dl className="run-over-record">
+            <div>
+              <dt>Crews played</dt>
+              <dd>{record.runs}</dd>
+            </div>
+            <div>
+              <dt>Jobs won</dt>
+              <dd>{record.wins}</dd>
+            </div>
+            <div>
+              <dt>Jobs lost</dt>
+              <dd>{record.losses}</dd>
+            </div>
+            <div>
+              <dt>Best week</dt>
+              <dd>{record.bestWeek}</dd>
+            </div>
+            <div>
+              <dt>Best haul</dt>
+              <dd>{record.bestHaul} scrap</dd>
+            </div>
+          </dl>
+          <div className="modal-actions">
+            <button className="primary" onClick={onReset}>
+              Start a new crew
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   // What the rooms show about this week: the bank, the counter and the names.
   const roomState: RoomState = {
     scrap: bankTotal(campaign.scrap),
@@ -176,7 +239,10 @@ export default function Crawler({ campaign, onChange, onDeploy, onReset, onRepla
 
   const modules: { id: PanelId; kicker: string; title: string }[] = [
     { id: 'display', kicker: 'Display', title: QUALITY[quality].label },
-    { id: 'bay', kicker: 'Mech bay', title: mech.name },
+    // A damaged frame says so on the dock, where the repair is actually made.
+    damaged
+      ? { id: 'bay', kicker: 'Repair', title: `${campaign.sp}/${mech.maxSp} SP` }
+      : { id: 'bay', kicker: 'Mech bay', title: mech.name },
     { id: 'downtime', kicker: 'Downtime', title: campaign.upkeepPaid ? 'Crawler fed' : 'Upkeep due' },
     { id: 'workshop', kicker: 'Workshop', title: 'Craft parts' },
     { id: 'sites', kicker: 'Sites', title: `${WORLD_NPCS.length} faces` },
@@ -197,7 +263,7 @@ export default function Crawler({ campaign, onChange, onDeploy, onReset, onRepla
         onDoor={setView}
         onMech={() => openPanel('bay')}
         onSlow={handleSlow}
-        variant={walkerVariantFor(mech.name)}
+        spec={mechSpecFor(mech.name)}
         damaged={damaged}
         gear={fit}
       />
@@ -260,6 +326,9 @@ export default function Crawler({ campaign, onChange, onDeploy, onReset, onRepla
           <span>{campaign.board.length} jobs</span>
           <span>{mounted} mounted</span>
           <span>{canDeploy ? 'Ready to deploy' : campaign.pilotHp <= 0 ? 'Pilot in Medbay' : 'Chassis wrecked'}</span>
+          <span title={`Rival crew: ${campaign.rival.boss} of ${campaign.rival.crew}`}>
+            {campaign.rival.crew} &middot; {campaign.rival.jobs} jobs
+          </span>
         </div>
       </section>
 
@@ -300,31 +369,37 @@ export default function Crawler({ campaign, onChange, onDeploy, onReset, onRepla
         </section>
       )}
 
-      <nav className="crawler-walk" aria-label="Where you stand">
-        {VIEWS.map((id) => (
-          <button
-            key={id}
-            className={'walk-btn' + (id === view ? ' on' : '')}
-            aria-pressed={id === view}
-            onClick={() => setView(id)}
-          >
-            {id === 'exterior' ? 'Outside' : ROOMS[id].label}
-          </button>
-        ))}
-      </nav>
+      {/* One decision at a time: a room shows its own action, and a sheet hides the rest. */}
+      {!panel && (
+        <nav className="crawler-walk" aria-label="Where you stand">
+          {VIEWS.map((id) => (
+            <button
+              key={id}
+              className={'walk-btn' + (id === view ? ' on' : '')}
+              aria-pressed={id === view}
+              onClick={() => setView(id)}
+            >
+              {id === 'exterior' ? 'Outside' : ROOMS[id].label}
+            </button>
+          ))}
+        </nav>
+      )}
 
-      <nav className="crawler-dock" aria-label="Crawler modules">
-        <button className="dock-btn deploy" onClick={() => openPanel('board')}>
-          <span>Deploy</span>
-          <strong>Take a job</strong>
-        </button>
-        {modules.map((module) => (
-          <button key={module.id} className="dock-btn" onClick={() => openPanel(module.id)}>
-            <span>{module.kicker}</span>
-            <strong>{module.title}</strong>
+      {!panel && (
+        <nav className="crawler-dock" aria-label="Crawler modules">
+          <button className="dock-btn deploy" onClick={() => openPanel('board')}>
+            <span>Deploy</span>
+            <strong>Take a job</strong>
           </button>
-        ))}
-      </nav>
+          {view === 'exterior' &&
+            modules.map((module) => (
+              <button key={module.id} className="dock-btn" onClick={() => openPanel(module.id)}>
+                <span>{module.kicker}</span>
+                <strong>{module.title}</strong>
+              </button>
+            ))}
+        </nav>
+      )}
 
       {panel === 'board' && (
         <Dialog kicker={`Week ${campaign.week}`} title="Job board" wide onClose={close}>

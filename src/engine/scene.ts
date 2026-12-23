@@ -22,6 +22,9 @@ import { absorbWithShield, applyDamage, canReach, computeDamage, SHIELD_DOME, ty
 import type { Ability, Pregen } from '../data/pregens';
 import { GEAR } from '../data/catalogue';
 import { COVER_WORD, coverSave, type Field } from './terrain';
+import type { IntroId, OutroId } from './framing';
+import type { RivalIntro } from './rival';
+import type { EventKind } from '../data/events';
 
 export interface LogLine {
   id: number;
@@ -66,6 +69,15 @@ export type Objective =
 
 export const DEFAULT_OBJECTIVE: Objective = { kind: 'destroy' };
 
+/** A mid-fight event the crew can still answer, and the seconds left to do it. */
+export interface EventOffer {
+  id: string;
+  kind: EventKind;
+  label: string;
+  note: string;
+  left: number;
+}
+
 /** One line the HUD can show for the job. */
 export const objectiveLabel = (objective: Objective): string =>
   objective.kind === 'destroy'
@@ -77,6 +89,32 @@ export const objectiveLabel = (objective: Objective): string =>
 export interface SceneState {
   /** Encounter name, carried so the crawler can record the job. */
   title: string;
+  /** How the crew went in: shifts the opposition before the first shot. */
+  intro?: IntroId;
+  /** The bands the opposition started in, so an intro can be changed without stacking. */
+  introBase?: Record<string, RangeBand>;
+  /** What the crew chose on the road out, by data/road option id. */
+  road?: string;
+  /** The site this job is played at, when it is a board job. */
+  site?: string;
+  /** The rival crew on the field, when it turned up. */
+  rival?: RivalIntro;
+  /** How the crew closed the job: changes what comes home. */
+  outro?: OutroId;
+  /** Mid-fight events still to fire, by data/events id. */
+  eventQueue?: string[];
+  /** Fight seconds at which each queued event fires, parallel to eventQueue. */
+  eventTimes?: number[];
+  /** How many queued events have fired. */
+  eventCursor?: number;
+  /** Seconds of fight time since the scene started. */
+  eventClock?: number;
+  /** Seconds of dust squall left: every crew shot loses 2 while it runs. */
+  squallFor?: number;
+  /** PRNG state for the event deck, kept apart from the dice seed. */
+  eventSeed?: number;
+  /** The answerable event on screen, or null when there is nothing to answer. */
+  eventOffer?: EventOffer | null;
   objective: Objective;
   /** Enemy activations resolved so far, for hold-out objectives. */
   volleys: number;
@@ -198,6 +236,8 @@ export interface SceneStart {
   field?: Field;
   /** The job board offer this scene answers. */
   missionId?: string;
+  /** The site this job is played at, for its own events and intros. */
+  site?: string;
   /** Campaign injuries and advancement, carried into the Pilot's sheet. */
   pilotMaxHp?: number;
   pilotStressCap?: number;
@@ -237,6 +277,7 @@ export function newScene(
     units: [mech, ...npcs],
     playerId: mech.id,
     missionId: start.missionId,
+    ...(start.site ? { site: start.site } : {}),
     field: start.field,
     pilot,
     abilities: [...pregen.pilot.abilities],
@@ -258,7 +299,14 @@ export function newScene(
 }
 
 /** Declares an attack. The die is rolled now; Push must be decided before the outcome resolves. */
-export function beginAttack(state: SceneState, targetId: string, weaponId: string, penalty = 0): SceneState {
+export function beginAttack(
+  state: SceneState,
+  targetId: string,
+  weaponId: string,
+  penalty = 0,
+  /** Points the crew gained on this shot, from how they went in. */
+  aim = 0,
+): SceneState {
   if (state.pending || state.status !== 'playing' || state.turn !== 'union') return state;
   const me = player(state);
   const weapon = me.weapons.find((w) => w.id === weaponId);
@@ -299,7 +347,7 @@ export function beginAttack(state: SceneState, targetId: string, weaponId: strin
   // cover a target is kneeling behind costs it too, unless the weapon goes over
   // the top of it.
   const cover = coverSave(weapon, state.field, target.range, 'npc');
-  const adjusted = Math.max(1, Math.min(20, rolled - penalty - (cover?.amount ?? 0)));
+  const adjusted = Math.max(1, Math.min(20, rolled + aim - penalty - (cover?.amount ?? 0)));
   const roll = me.autoHit ? 11 : adjusted;
   const band = rollBand(roll);
   const bandLabel =
@@ -318,6 +366,7 @@ export function beginAttack(state: SceneState, targetId: string, weaponId: strin
 
   const lost = [
     penalty ? `${penalty} lost to the dark` : null,
+    aim ? `${aim} gained from the approach` : null,
     cover?.amount ? `${cover.amount} lost to cover` : null,
   ].filter(Boolean);
   const lostNote = lost.length ? ` (${lost.join(', ')})` : '';
@@ -517,7 +566,10 @@ export function acceptRoll(state: SceneState): SceneState {
     next = pilotStressCheck(next, 'Tough Choice');
   }
 
-  if (target.sp <= 0 || (target.kind !== 'mech' && target.hp <= 0)) {
+  // A Mech is spent at 0 SP; a Pilot or creature is spent at 0 HP. Reading the
+  // wrong pool for a non-Mech kills it on the first hit whatever its HP says.
+  const spent = target.kind === 'mech' ? target.sp <= 0 : target.hp <= 0;
+  if (spent) {
     next = rollCritical(next, target);
   } else {
     next = { ...next, units: next.units.map((u) => (u.id === targetId ? target : u)) };
@@ -617,7 +669,19 @@ function rollCritical(state: SceneState, target: Unit): SceneState {
   const isMech = target.kind === 'mech';
   let next: SceneState = { ...state, seed };
 
-  if (isMech && target.critTable === 'reinforced') {
+  // Critical damage is a Mech table. A Pilot or creature at 0 HP is simply
+  // down: the Mech table must not reset its HP or hand back a fresh chassis.
+  if (!isMech) {
+    return {
+      ...next,
+      units: next.units.map((u) =>
+        u.id === target.id ? { ...u, hp: 0, sp: 0, shutdown: true, destroyed: u.side === 'npc' } : u,
+      ),
+      log: push(next.log, 'table', `${target.name} is down.`),
+    };
+  }
+
+  if (target.critTable === 'reinforced') {
     const reinforced =
       roll >= 20
         ? { title: 'Reinforced Chassis holds', text: 'intact and operational with 1 SP.' , destroy: false, sp: 1 }

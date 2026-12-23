@@ -122,21 +122,21 @@ export function buildCantina(M, T) {
       add(at(boxMesh(3.0, 0.08, 0.08, M.steel), -0.15, -1.3, bz));
     }
   }
-  table(2.35);
-  table(4.2);
+  table(1.9);
+  table(4.75);
 
   // trays, bowls, mugs and a bottle or two left on the tables
   const bowl = (x, z) => add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.09, 0.07, 12), M.steel), x, -0.55, z));
   const mug = (x, z) => add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.11, 8), M.hull), x, -0.52, z));
-  add(at(boxMesh(0.42, 0.04, 0.3, trimLight), -1.15, -0.55, 2.2));
-  mug(-1.05, 2.18);
-  bowl(0.35, 2.45);
-  bowl(0.62, 2.2);
-  mug(0.9, 2.4);
-  add(at(boxMesh(0.36, 0.04, 0.28, trimLight), 0.4, -0.55, 4.1));
-  bowl(-0.35, 4.28);
-  mug(-0.6, 4.1);
-  add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.26, 8), rust), 1.0, -0.45, 4.26));
+  add(at(boxMesh(0.42, 0.04, 0.3, trimLight), -1.15, -0.55, 1.75));
+  mug(-1.05, 1.78);
+  bowl(0.35, 2.05);
+  bowl(0.62, 1.8);
+  mug(0.9, 2.0);
+  add(at(boxMesh(0.36, 0.04, 0.28, trimLight), 0.4, -0.55, 4.6));
+  bowl(-0.35, 4.85);
+  mug(-0.6, 4.65);
+  add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.26, 8), rust), 1.0, -0.45, 4.9));
 
   /* ---------------- crew ---------------- */
   const jacketA = jacket(0x415c52);
@@ -167,30 +167,153 @@ export function buildCantina(M, T) {
     add(c);
   }
 
-  function standing(x, z, ry, cloth, apron) {
-    const c = new THREE.Group();
-    const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 0.62, 8), trim);
-    legs.position.y = -1.08;
-    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.62, 9), cloth);
-    torso.position.y = -0.5;
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), M.hull);
-    head.position.y = -0.09;
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.09, 10), apron);
-    cap.position.y = 0.03;
-    for (const o of [legs, torso, head, cap]) {
-      o.castShadow = true;
-      c.add(o);
-    }
-    c.position.set(x, 0, z);
-    c.rotation.y = ry;
-    add(c);
+  seated(0.95, 5.42, Math.PI - 0.18, jacketA); // far side of the far table, facing the eye
+  seated(0.55, 2.6, Math.PI - 0.22, jacketC);
+  seated(1.12, 1.34, 0.16, jacketB); // near side, back to the eye, off the aisle
+  seated(-0.75, 5.42, Math.PI + 0.1, jacketB);
+  seated(0.35, 4.06, 0.1, jacketA); // near side of the far table, back to the eye
+
+  /* ---------------- the cook, at a grill in the middle of the room ---------------- */
+  // A cart stands in the centre aisle, between the two tables, facing the
+  // hatch. The cook works it: one hand stirs the pot, the other tosses the pan,
+  // and the burner and the steam never stop.
+  const cream = new THREE.MeshStandardMaterial({ color: 0xf2ead6, emissive: 0x4a4030, emissiveIntensity: 0.22, roughness: 0.9, metalness: 0 });
+  const shirt = new THREE.MeshStandardMaterial({ map: T.panel, color: 0xc25a30, emissive: 0x3a1408, emissiveIntensity: 0.22, roughness: 0.9, metalness: 0.05 });
+  const flameMat = new THREE.MeshBasicMaterial({ color: 0xff9a3c, toneMapped: false });
+  const station = new THREE.Group();
+  station.position.set(-1.05, 0, 2.95);
+  add(station);
+
+  // the cart: steel top, hazard kerb, gas bottle, a rail with ladles
+  station.add(at(boxMesh(1.36, 0.78, 0.52, trim), 0, -1.07, 0));
+  station.add(at(boxMesh(1.44, 0.09, 0.6, M.steel), 0, -0.64, 0));
+  station.add(at(boxMesh(1.36, 0.12, 0.54, M.hazard), 0, -1.36, 0));
+  station.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.46, 10), rust), -0.5, -1.18, 0.31));
+  station.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.14, 8), M.steel), -0.5, -0.9, 0.31));
+  station.add(strut(V(-0.66, -0.28, -0.2), V(0.66, -0.28, -0.2), 0.04, 0.04, M.steel));
+  for (const lx of [-0.46, 0.48]) {
+    station.add(strut(V(lx, -0.28, -0.2), V(lx, -0.6, -0.14), 0.02, 0.02, M.steel));
+    station.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), M.steel), lx, -0.64, -0.12));
   }
 
-  seated(-1.0, 2.72, Math.PI + 0.18, jacketA); // far side, facing the eye
-  seated(0.55, 2.74, Math.PI - 0.22, jacketC);
-  seated(1.12, 2.0, 0.16, jacketB); // near side, back to the eye, off the aisle
-  seated(-0.75, 4.58, Math.PI + 0.1, jacketB);
-  standing(0.5, 6.14, Math.PI - 0.15, jacketA, rust); // the cook, behind the counter
+  // the pot, full of scrap tea
+  const potX = -0.36;
+  station.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.22, 16), M.steel), potX, -0.49, 0));
+  station.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 16), warmLamp), potX, -0.39, 0));
+
+  // the pan, on a live burner, with a few pieces of something in it
+  const pan = new THREE.Group();
+  pan.position.set(0.32, -0.57, 0);
+  station.add(pan);
+  pan.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.05, 16), trim), 0, 0, 0));
+  pan.add(at(boxMesh(0.05, 0.05, 0.34, trim), 0, 0.02, 0.36));
+  const bits = [];
+  for (const [bx, bz, bm] of [[-0.07, 0.02, rust], [0.06, -0.05, warmLamp], [0.02, 0.07, rust], [-0.04, -0.06, paper]]) {
+    const bit = at(new THREE.Mesh(new THREE.SphereGeometry(0.032, 7, 5), bm), bx, 0.04, bz);
+    pan.add(bit);
+    bits.push(bit);
+  }
+  const flames = [];
+  for (let i = 0; i < 3; i++) {
+    const f = at(new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 7), flameMat), 0.32 + (i - 1) * 0.09, -0.66, 0);
+    station.add(f);
+    flames.push(f);
+  }
+
+  // steam: puffs that rise out of the pot and fade
+  const puffs = [];
+  for (let i = 0; i < 6; i++) {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xfff0d8, transparent: true, opacity: 0, depthWrite: false });
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), mat);
+    puff.position.set(potX, -0.36, 0);
+    station.add(puff);
+    puffs.push({ mesh: puff, mat, phase: i / 6 });
+  }
+  const burnerLight = new THREE.PointLight(0xff8a3c, 1.4, 2.8, 2);
+  burnerLight.position.set(0.3, -0.45, 0.25);
+  station.add(burnerLight);
+
+  // a lamp right over the cart, so the cook is the best-lit thing in the room
+  station.add(at(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.72, 6), trim), 0, 1.2, 0));
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.26, 14, 1, true), rust);
+  at(shade, 0, 0.84, 0);
+  station.add(shade);
+  station.add(at(new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), bulb), 0, 0.76, 0));
+  const cartLight = new THREE.PointLight(0xffc48a, 2, 5.5, 2);
+  cartLight.position.set(0, 0.5, 0.7);
+  station.add(cartLight);
+
+  // the cook, facing the hatch across the cart
+  const chef = new THREE.Group();
+  chef.position.set(-1.05, 0, 3.5);
+  chef.rotation.y = Math.PI;
+  add(chef);
+  const chefPart = (o) => {
+    o.castShadow = true;
+    chef.add(o);
+    return o;
+  };
+  for (const s of [-1, 1]) chefPart(at(boxMesh(0.15, 0.12, 0.27, trim), 0.11 * s, -1.4, 0.05));
+  chefPart(at(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.19, 0.64, 9), trim), 0, -1.08, 0));
+  chefPart(at(new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.26, 0.66, 9), shirt), 0, -0.5, 0));
+  chefPart(at(boxMesh(0.36, 0.74, 0.03, cream), 0, -0.54, 0.235)); // apron
+  chefPart(at(new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, 0.07, 10), rust), 0, -0.2, 0)); // neckerchief
+  chefPart(at(new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), M.hull), 0, -0.07, 0));
+  chefPart(at(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 12), cream), 0, 0.06, 0));
+  chefPart(at(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.18, 12), cream), 0, 0.16, 0));
+  const puffTop = chefPart(at(new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), cream), 0, 0.27, 0));
+  puffTop.scale.y = 0.55;
+
+  const armFor = (side) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(0.25 * side, -0.24, 0.04);
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.08, 0.44, 8), shirt);
+    sleeve.rotation.x = Math.PI / 2;
+    sleeve.position.z = 0.22;
+    sleeve.castShadow = true;
+    pivot.add(sleeve);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.065, 8, 6), M.hull);
+    hand.position.z = 0.45;
+    pivot.add(hand);
+    chef.add(pivot);
+    return pivot;
+  };
+  const stirArm = armFor(1);
+  stirArm.rotation.x = 0.55;
+  const spoon = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.44, 6), M.steel);
+  spoon.rotation.x = Math.PI / 2;
+  spoon.position.z = 0.66;
+  stirArm.add(spoon);
+  const tossArm = armFor(-1);
+  tossArm.rotation.x = 0.55;
+  const spatula = at(boxMesh(0.05, 0.02, 0.3, M.steel), 0, 0, 0.58);
+  tossArm.add(spatula);
+
+  const cook = {
+    update(time) {
+      // One hand stirs the pot in a slow circle.
+      stirArm.rotation.x = 0.55 + Math.sin(time * 2.4) * 0.1;
+      stirArm.rotation.y = Math.sin(time * 2.4 + 0.7) * 0.26;
+      // The other flicks the pan every few seconds, and the food jumps.
+      const toss = Math.pow(Math.max(0, Math.sin(time * 1.7)), 8);
+      tossArm.rotation.x = 0.55 - toss * 0.3;
+      pan.position.y = -0.57 + toss * 0.13;
+      pan.rotation.z = toss * 0.22;
+      bits.forEach((bit, i) => {
+        bit.position.y = 0.04 + toss * (0.14 + i * 0.025);
+      });
+      flames.forEach((f, i) => {
+        f.scale.y = 0.8 + Math.sin(time * 11 + i * 2.1) * 0.25;
+      });
+      burnerLight.intensity = 1.1 + Math.sin(time * 9.3) * 0.25;
+      for (const p of puffs) {
+        const f = (time * 0.22 + p.phase) % 1;
+        p.mesh.position.set(potX + Math.sin((f + p.phase) * 7) * 0.05, -0.34 + f * 0.62, Math.cos(f * 5) * 0.04);
+        p.mesh.scale.setScalar(0.5 + f * 1.5);
+        p.mat.opacity = 0.2 * Math.sin(Math.PI * f);
+      }
+    },
+  };
 
   /* ---------------- notice board of rumours ---------------- */
   add(at(boxMesh(0.06, 0.95, 1.4, trim), -2.44, 0.15, 3.35));
@@ -274,5 +397,5 @@ export function buildCantina(M, T) {
   fill.position.set(0, 0.6, 2.6);
   g.add(fill);
 
-  return { group: g, charms };
+  return { group: g, charms, cook };
 }

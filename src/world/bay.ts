@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 import { buildMechBay } from './legacy/mechbay.js';
 import { createMaterials, createTextures } from './legacy/textures.js';
-import { buildWalker, type WalkerVariant } from '../three/walkerModel';
+import { buildWalker } from '../three/walkerModel';
+import type { MechSpec } from '../three/mechSpec';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { makeRenderer } from './wasteland';
 
@@ -15,7 +16,7 @@ export interface BayHandle {
 
 export function createBay(
   canvas: HTMLCanvasElement,
-  opts: { variant?: WalkerVariant; damaged?: boolean; gear?: string[] } = {},
+  opts: { spec?: MechSpec; damaged?: boolean; gear?: string[] } = {},
 ): BayHandle {
   const renderer = makeRenderer(canvas);
   renderer.toneMappingExposure = 1.12;
@@ -40,7 +41,7 @@ export function createBay(
 
   // the frame under repair: your Mech, standing in the free space between stalls
   const walker = buildWalker({
-    variant: opts.variant ?? 'heavy',
+    spec: opts.spec,
     tone: 'union',
     damaged: !!opts.damaged,
     gear: opts.gear ?? [],

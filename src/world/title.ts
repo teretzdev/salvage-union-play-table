@@ -2,6 +2,7 @@
 // the sun flaring behind them. Runs live, so the sign-on screen moves.
 import * as THREE from 'three';
 import { buildWalker } from '../three/walkerModel';
+import { specForPregen } from '../three/mechSpec';
 import { buildWasteland, makeRenderer } from './wasteland';
 
 export interface TitleHandle {
@@ -19,14 +20,14 @@ export function createTitle(canvas: HTMLCanvasElement): TitleHandle {
 
   const frames: { group: THREE.Group; body: THREE.Object3D; speed: number; phase: number; z: number }[] = [];
   const line = [
-    { variant: 'heavy' as const, x: -12, z: -13, scale: 2.1, speed: 1.05 },
-    { variant: 'quad' as const, x: 4, z: -19, scale: 2.7, speed: 0.86 },
-    { variant: 'light' as const, x: 19, z: -10, scale: 1.6, speed: 1.25 },
-  ];
+    { id: 'hauler', x: -12, z: -13, scale: 2.1, speed: 1.05 },
+    { id: 'scout', x: 4, z: -19, scale: 2.7, speed: 0.86 },
+    { id: 'salvager', x: 19, z: -10, scale: 1.6, speed: 1.25 },
+  ] as const;
 
   for (const spec of line) {
     const group = new THREE.Group();
-    const body = buildWalker({ variant: spec.variant, tone: 'union' });
+    const body = buildWalker({ spec: specForPregen(spec.id), tone: 'union' });
     body.scale.setScalar(spec.scale);
     body.rotation.y = Math.PI * 0.72;
     group.add(body);

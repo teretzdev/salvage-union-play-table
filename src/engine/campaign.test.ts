@@ -34,6 +34,7 @@ import { PREGENS } from '../data/pregens';
 import { GEAR } from '../data/catalogue';
 import { buildEncounter } from '../data/npcs';
 import { newScene } from './scene';
+import type { OutroId } from './framing';
 import { standingOf } from './missions';
 
 const soldier = () => PREGENS.find((p) => p.id === 'soldier')!;
@@ -167,7 +168,11 @@ describe('downtime spend', () => {
 });
 
 describe('coming back from a scene', () => {
-  const played = (overrides: { sp: number; outcome: 'won' | 'lost' }) => {
+  const played = (overrides: {
+    sp: number;
+    outcome: 'won' | 'lost';
+    outro?: OutroId;
+  }) => {
     const pregen = soldier();
     const base = newCampaign(pregen);
     let scene = newScene(pregen, 'Corpo Lance', buildEncounter('corpo-lance'), 5, {
@@ -177,6 +182,7 @@ describe('coming back from a scene', () => {
       ...scene,
       status: overrides.outcome === 'won' ? 'won' : 'lost',
       phase: 'aftermath',
+      outro: overrides.outro,
       scrap: overrides.outcome === 'won' ? [{ tech: 2, amount: 6, source: 'wreck' }] : [],
       units: scene.units.map((u) =>
         u.id === scene.playerId
@@ -203,6 +209,27 @@ describe('coming back from a scene', () => {
   it('banks winnings by Tech Level on a win, and nothing on a loss', () => {
     expect(played({ sp: 9, outcome: 'won' }).scrap[2]).toBe(6);
     expect(bankTotal(played({ sp: 9, outcome: 'lost' }).scrap)).toBe(0);
+  });
+
+  it('settles the outro the crew picked, not a fixed payout', () => {
+    const held = played({ sp: 9, outcome: 'won' });
+    const stripped = played({ sp: 9, outcome: 'won', outro: 'strip' });
+    const handed = played({ sp: 9, outcome: 'won', outro: 'handover' });
+
+    expect(stripped.scrap[2]).toBe(9);
+    expect(stripped.pilotStress).toBe(held.pilotStress + 1);
+    expect(handed.scrap[2]).toBe(3);
+    expect(handed.pilotStress).toBe(Math.max(0, held.pilotStress - 1));
+  });
+
+  it('banks the scrap an outro adds, and patches the frame it repairs', () => {
+    const towed = played({ sp: 9, outcome: 'won', outro: 'tow' });
+    const patched = played({ sp: 9, outcome: 'won', outro: 'patch' });
+
+    expect(towed.scrap[2]).toBe(3);
+    expect(bankTotal(towed.scrap)).toBe(6);
+    expect(patched.sp).toBe(12);
+    expect(bankTotal(patched.scrap)).toBe(3);
   });
 
   it('grounds the chassis at 0 SP until it is repaired', () => {

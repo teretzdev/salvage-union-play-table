@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Unit, Weapon } from './core';
 import { acceptRoll, beginAttack, newScene, player, type SceneState } from './scene';
-import { canFire, cooldownFor, cooldownLeft, rearm, retarget, weaponCharge } from './pacing';
+import { NPC_EVERY, canFire, cooldownFor, cooldownLeft, npcTick, rearm, retarget, weaponCharge } from './pacing';
 import { PREGENS } from '../data/pregens';
 import { buildEncounter } from '../data/npcs';
 
@@ -22,11 +22,11 @@ const wreck = (state: SceneState, id: string, patch: Partial<Unit> = {}): SceneS
 });
 
 describe('weapon cooldowns', () => {
-  it('recycles in 950 ms cold and takes 180 ms more per point of Heat', () => {
-    expect(cooldownFor()).toBe(950);
-    expect(cooldownFor(0)).toBe(950);
-    expect(cooldownFor(1)).toBe(1130);
-    expect(cooldownFor(4)).toBe(1670);
+  it('recycles in 4.4 s cold and takes 600 ms more per point of Heat', () => {
+    expect(cooldownFor()).toBe(4400);
+    expect(cooldownFor(0)).toBe(4400);
+    expect(cooldownFor(1)).toBe(5000);
+    expect(cooldownFor(4)).toBe(6800);
   });
 
   it('counts down to zero and never past it', () => {
@@ -51,14 +51,42 @@ describe('weapon cooldowns', () => {
     const weapon: Weapon = { id: 'w', name: 'W', damage: 4, damageType: 'SP', range: 'Medium', traits: [], heat: 1 };
     const readyAt = rearm(weapon, 1000);
     expect(weaponCharge(weapon, readyAt, 1000)).toBe(0);
-    expect(weaponCharge(weapon, readyAt, 1000 + 565)).toBeCloseTo(50, 6);
+    expect(weaponCharge(weapon, readyAt, 1000 + cooldownFor(1) / 2)).toBeCloseTo(50, 6);
     expect(weaponCharge(weapon, readyAt, readyAt)).toBe(100);
     expect(weaponCharge(weapon, 0, 0)).toBe(100);
   });
 
   it('holds the bar at empty rather than negative', () => {
     // A timestamp before the shot should not overflow the bar.
-    expect(weaponCharge({ heat: 0 } as Weapon, 1000, 0)).toBe(0);
+    expect(weaponCharge({ heat: 0 } as Weapon, 10000, 0)).toBe(0);
+  });
+});
+
+describe('the opposition clock', () => {
+  it('fires once per six seconds of real time, however uneven the frames are', () => {
+    let clock = 0;
+    let volleys = 0;
+    for (const dt of [2.6, 3.0, 0.1, 0.1, 2.2]) {
+      const step = npcTick(clock, dt);
+      clock = step.clock;
+      volleys += step.volleys;
+    }
+    expect(volleys).toBe(1);
+    expect(clock).toBeCloseTo(2, 5);
+  });
+
+  it('catches up after a slow frame instead of losing the time', () => {
+    const step = npcTick(5.5, 2);
+    expect(step.volleys).toBe(1);
+    expect(step.clock).toBeCloseTo(1.5, 5);
+  });
+
+  it('leaves the clock alone for zero time', () => {
+    expect(npcTick(3, 0)).toEqual({ clock: 3, volleys: 0 });
+  });
+
+  it('runs on the six second cadence', () => {
+    expect(NPC_EVERY).toBe(6);
   });
 });
 
@@ -114,7 +142,11 @@ describe('retarget', () => {
   it('skips inoperable foes as well as wrecks', () => {
     const start = scene();
     const [scout, escort] = npcs(start);
-    const messy = wreck(wreck(start, escort.id, { destroyed: true, sp: 0 }), scout.id, { inoperable: true });
+    // Every hostile is down or inoperable: nothing left to hand the crosshair to.
+    const messy = npcs(start).reduce(
+      (s, u) => wreck(s, u.id, u.id === scout.id ? { inoperable: true } : { destroyed: true, sp: 0 }),
+      start,
+    );
     expect(retarget(messy.units, escort.id)).toBeNull();
   });
 

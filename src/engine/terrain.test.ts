@@ -143,4 +143,26 @@ describe('bad ground in the fight', () => {
     const start = scene({ covers: [], hazards: [] });
     expect(hazards(start, 10)).toBe(start);
   });
+
+  it('takes HP from a pilot or creature, not its empty SP', () => {
+    const base = scene(field(player(scene()).range, 'union', 'fire'));
+    const band = player(base).range;
+    const template = base.units.find((u) => u.side === 'npc')!;
+    const start = {
+      ...base,
+      units: [
+        ...base.units.filter((u) => u.side !== 'npc'),
+        { ...template, name: 'Wastelander', kind: 'pilot' as const, sp: 0, maxSp: 0, hp: 4, maxHp: 4, range: band },
+        { ...template, id: 'npc-wasp', name: 'Wasp', kind: 'creature' as const, sp: 0, maxSp: 0, hp: 1, maxHp: 1, range: band },
+      ],
+    };
+
+    const burned = hazards(start, HAZARD_EVERY);
+    const pilot = burned.units.find((u) => u.name === 'Wastelander')!;
+    const wasp = burned.units.find((u) => u.name === 'Wasp')!;
+    expect(pilot.hp).toBe(4 - HAZARD_DAMAGE.fire);
+    expect(pilot.destroyed).toBe(false);
+    expect(wasp.hp).toBe(0);
+    expect(wasp.destroyed).toBe(true);
+  });
 });

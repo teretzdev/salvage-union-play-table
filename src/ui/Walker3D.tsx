@@ -2,16 +2,19 @@
 // off-screen render comes back, so no screen is ever left with a hole in it.
 import { useEffect, useState } from 'react';
 import { walkerShot } from '../three/walkerShot';
+import type { MechSpec } from '../three/mechSpec';
 import { Walker, type WalkerVariant } from './Walker';
 
 export function Walker3D({
   variant = 'heavy',
+  spec,
   tone = 'union',
   size = 180,
   damaged = false,
   className = '',
 }: {
   variant?: WalkerVariant;
+  spec?: MechSpec;
   tone?: 'union' | 'npc';
   size?: number;
   damaged?: boolean;
@@ -24,7 +27,7 @@ export function Walker3D({
     // let the screen paint first; the render itself is a few milliseconds
     const id = requestAnimationFrame(() => {
       try {
-        const url = walkerShot({ variant, tone, damaged });
+        const url = walkerShot({ variant, spec, tone, damaged });
         if (alive && url) setSrc(url);
       } catch {
         // no WebGL here: keep the drawn walker
@@ -34,7 +37,7 @@ export function Walker3D({
       alive = false;
       cancelAnimationFrame(id);
     };
-  }, [variant, tone, damaged]);
+  }, [variant, spec, tone, damaged]);
 
   if (!src) return <Walker variant={variant} tone={tone} size={size} damaged={damaged} still />;
 

@@ -175,6 +175,22 @@ const jackhammerWeapons = [
 
 // ------------------------------------------------------------------ pregens
 
+/**
+ * How much tougher the crew's chassis is than the printed quickstart line. The
+ * opposition is scaled up so a fight is long enough for its events and outro to
+ * land; the crew's Structure is scaled by the same idea so a long fight is a
+ * job and not a death sentence. Every screen reads maxSp off the pregen, so
+ * this one factor reaches the bay, the gauge, the repair bill and the fight.
+ */
+export const CREW_GRIT = 1.8;
+
+/**
+ * The least Structure any crew frame starts a fight with. The printed light
+ * frames (14-15 SP) are a thin base once the opposition is scaled, so the floor
+ * lifts them to the same table as the rest without changing their guns or gear.
+ */
+export const CREW_SP_MIN = 46;
+
 const base = (
   id: string,
   role: string,
@@ -182,35 +198,36 @@ const base = (
   pilot: Pregen['pilot'],
   mech: Pregen['mech'],
 ): Pregen => {
+  const frame: Pregen['mech'] = { ...mech, maxSp: Math.max(CREW_SP_MIN, Math.round(mech.maxSp * CREW_GRIT)) };
   const build = (): Unit => ({
     id: `union-${id}`,
-    name: mech.name,
+    name: frame.name,
     side: 'union',
     kind: 'mech',
     range: 'Close',
-    sp: mech.maxSp,
-    maxSp: mech.maxSp,
+    sp: frame.maxSp,
+    maxSp: frame.maxSp,
     hp: pilot.hp,
     maxHp: pilot.hp,
-    ep: mech.maxEp,
-    maxEp: mech.maxEp,
+    ep: frame.maxEp,
+    maxEp: frame.maxEp,
     heat: 0,
-    heatCap: mech.heatCap,
+    heatCap: frame.heatCap,
     stress: 0,
     stressCap: pilot.stress,
-    tech: mech.tech,
-    salvage: mech.salvage,
-    cargo: mech.cargo,
-    weapons: mech.weapons,
+    tech: frame.tech,
+    salvage: frame.salvage,
+    cargo: frame.cargo,
+    weapons: frame.weapons,
     traits: [],
-    systems: mech.items.filter((i) => i.kind === 'system').map((i) => i.name),
-    modules: mech.items.filter((i) => i.kind === 'module').map((i) => i.name),
-    chassisAbility: mech.chassisAbility,
-    critTable: mech.critTable,
+    systems: frame.items.filter((i) => i.kind === 'system').map((i) => i.name),
+    modules: frame.items.filter((i) => i.kind === 'module').map((i) => i.name),
+    chassisAbility: frame.chassisAbility,
+    critTable: frame.critTable,
     shutdown: false,
     destroyed: false,
   });
-  return { id, role, callsign, pilot, mech, encounter: [], toUnit: build };
+  return { id, role, callsign, pilot, mech: frame, encounter: [], toUnit: build };
 };
 
 export const PREGENS: Pregen[] = [

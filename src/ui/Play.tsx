@@ -15,10 +15,15 @@ import {
 } from '../engine/scene';
 import { fireNow, hazards, moveNow, npcVolley, reboot, threatFor, vent, type Shot } from '../engine/realtime';
 import { COVER_SAVE, coverAt, hazardAt } from '../engine/terrain';
-import { canFire, rearm, retarget, weaponCharge } from '../engine/pacing';
-import { record, serialise, startRecording, type FightRecording } from '../engine/recorder';
+import { NPC_EVERY, TICK_MS, canFire, npcTick, rearmVolley, retarget, weaponCharge } from '../engine/pacing';
+import { record, serialise, shareFight, startRecording, type FightRecording } from '../engine/recorder';
 import { PREGENS } from '../data/pregens';
 import { GEAR } from '../data/catalogue';
+import { OUTROS } from '../data/frames';
+import { applyIntro, introById, introsFor, outroById, outroFlat, outroSalvage, type IntroId, type OutroId } from '../engine/framing';
+import { answerEvent, squallAim, tickEvents } from '../engine/events';
+import { roadLabel } from '../engine/road';
+import { beatFor, beatLabel, type Beat } from '../engine/drama';
 import { conditionsFor, darkPenalty, darkWord, isDark, LAMPS, type Conditions } from '../world/conditions';
 import { BAND_LABEL, Gauge } from './Instruments';
 import { World } from './World';
@@ -34,17 +39,23 @@ interface Props {
   resume?: boolean;
   /** The light and the weather this job is played in. */
   conditions?: Conditions;
+  /** True on the crew's first job: shows the short cadence coach line. */
+  coach?: boolean;
 }
 
-/** Simulation step, and how often the opposition gets to act. */
-const TICK_MS = 100;
-const NPC_EVERY = 2.4;
+/** Simulation step, and how often the opposition gets to act: both live in the rules. */
 /** How long the HUD announces an incoming activation before it resolves. */
 const TELEGRAPH_MS = 1200;
 
 /** How long a roll card stays on screen, and the pace of a band move. */
 const ROLL_CARD_MS = 2600;
 const MOVE_COOLDOWN_MS = 1400;
+/**
+ * The longest step one frame may take, in seconds. The fight clock follows the
+ * wall clock, so a slow frame still counts as real time; the cap only stops a
+ * suspended tab from jumping the whole fight at once.
+ */
+const MAX_STEP_SECONDS = 5;
 
 /** Honour the OS motion setting: the HUD stops pulsing and the battlefield stops moving. */
 function useReducedMotion(): boolean {
@@ -61,9 +72,11 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-export default function Play({ state, setState, onReturn, resume = false, conditions }: Props) {
+export default function Play({ state, setState, onReturn, resume = false, conditions, coach = false }: Props) {
   const sky = conditions ?? conditionsFor(1);
   const [target, setTarget] = useState<string | null>(null);
+  /** The first-job cadence hint, until the first shot or the Got it button. */
+  const [coachOpen, setCoachOpen] = useState(coach);
   const [pushArmed, setPushArmed] = useState(false);
   const [sheetsOpen, setSheetsOpen] = useState(false);
   /** The shot most recently resolved: drives the 3D effect and the roll card. */
@@ -73,16 +86,33 @@ export default function Play({ state, setState, onReturn, resume = false, condit
   const [paused, setPaused] = useState(false);
   const [armed, setArmed] = useState(false);
   const [mute, setMute] = useState(() => isMuted());
+  /** The feed is a reading panel, not a control: it stays out of the way until asked for. */
+  const [feedOpen, setFeedOpen] = useState(false);
+  /** The approach is picked on the brief card and applied once, on Roll out. */
+  const [pickedIntro, setPickedIntro] = useState<IntroId>('quiet');
+  /** A mid-fight event, shown for a few seconds while the fight keeps running. */
+  const [eventBanner, setEventBanner] = useState<{ id: string; name: string; line: string } | null>(null);
+  /** The hit worth a camera move and a slow-motion beat. */
+  const [beatFx, setBeatFx] = useState<(Beat & { n: number }) | null>(null);
   const [logNote, setLogNote] = useState<string | null>(null);
   const [, redraw] = useState(0);
 
   const reduced = useReducedMotion();
+  const reducedRef = useRef(reduced);
+  reducedRef.current = reduced;
   const me = player(state);
   const engaged = state.phase === 'scene' && state.status === 'playing';
   const liveNow = engaged && started && !paused;
   const pregen = PREGENS.find((p) => p.id === state.playerId.replace('union-', ''));
   const objective = state.objective ?? DEFAULT_OBJECTIVE;
   const threat = useMemo(() => threatFor(state), [state]);
+  const intro = introById(state.intro);
+  const outro = outroById(state.outro);
+  // One stable object per beat, so the camera move fires once and not on every tick.
+  const worldBeat = useMemo(
+    () => (beatFx ? { n: beatFx.n, id: beatFx.target, kind: beatFx.kind, holdMs: beatFx.holdMs } : null),
+    [beatFx],
+  );
 
   // The loop reads and writes the newest scene through a ref, so a tick never
   // works from a stale closure.
@@ -94,7 +124,12 @@ export default function Play({ state, setState, onReturn, resume = false, condit
   const cool = useRef<Record<string, number>>({});
   const moveReady = useRef(0);
   const npcClock = useRef(0);
+  /** The opening clock is set once, from the intro, not again on every resume. */
+  const opening = useRef(false);
   const cardTimer = useRef<number>();
+  const beatTimer = useRef<number>();
+  /** Wall-clock time at which a beat stops slowing the fight clock. */
+  const slowUntil = useRef(0);
   const armedRef = useRef(false);
 
   // A fight is just a seed plus what was pressed: record both so it can be replayed.
@@ -113,18 +148,56 @@ export default function Play({ state, setState, onReturn, resume = false, condit
     cardTimer.current = window.setTimeout(() => setFx(null), ROLL_CARD_MS);
   }, []);
 
+  /** Starts the low fight bed at the reactor's current heat. */
+  const startBed = useCallback(() => {
+    audio.bedStart();
+    const you = player(live.current);
+    audio.bedHeat(you.heat / Math.max(1, you.heatCap));
+  }, []);
+
+  // A beat: the fight clock drops to a third for a moment, the camera goes in,
+  // and the HUD says what landed. It clears itself after the slow motion. With
+  // reduced motion on, the beat is skipped entirely: no push-in, no slow, no hold.
+  const playBeat = useCallback((beat: Beat) => {
+    // The sound is not motion: a critical still cracks and the bed still ducks.
+    audio.crit();
+    if (beat.kind === 'finish') audio.bedDuck(beat.holdMs + 350);
+    if (reducedRef.current) return;
+    slowUntil.current = performance.now() + beat.holdMs;
+    setBeatFx((prev) => ({ ...beat, n: (prev?.n ?? 0) + 1 }));
+    window.clearTimeout(beatTimer.current);
+    beatTimer.current = window.setTimeout(() => setBeatFx(null), beat.holdMs + 700);
+  }, []);
+
   // The clock: vent heat, reboot reactors, resolve the opposition, and keep
   // redrawing so weapon cooldowns animate. Nothing here waits on a dice result.
+  // The clock runs on real elapsed time, not on frames, so the 4 s and 12 s
+  // events and the 6 s opposition cadence land at the same moment on a slow
+  // machine as on a fast one.
   useEffect(() => {
     if (!started || paused) return;
     lastTick.current = performance.now();
+    // An ambush has the opposition half a breath from its first activation.
+    if (!opening.current) {
+      opening.current = true;
+      npcClock.current = introById(live.current.intro).headStart * NPC_EVERY;
+    }
+    // The low bed under the fight follows the reactor's heat.
+    startBed();
 
     const id = window.setInterval(() => {
       const current = live.current;
-      // Real elapsed time, clamped so a backgrounded tab cannot teleport the fight.
       const now = performance.now();
-      const dt = Math.min(0.25, Math.max(0, (now - lastTick.current) / 1000));
+      // A hidden tab is not playing: hold the clock until the caller is back.
+      if (typeof document !== 'undefined' && document.hidden) {
+        lastTick.current = now;
+        return;
+      }
+      // Real elapsed time. A slow frame still counts in full, up to the cap.
+      const real = Math.min(MAX_STEP_SECONDS, Math.max(0, (now - lastTick.current) / 1000));
       lastTick.current = now;
+      // Slow motion: everything that runs on the fight clock runs slower.
+      const dt = now < slowUntil.current ? real * 0.32 : real;
       if (current.phase !== 'scene' || current.status !== 'playing') return;
 
       elapsed.current += dt * 1000;
@@ -133,23 +206,30 @@ export default function Play({ state, setState, onReturn, resume = false, condit
       next = reboot(next, dt);
       // Bad ground bites on its own clock, for both sides.
       next = hazards(next, dt);
+      // The fight changes while it runs: one queued event can land mid-clock.
+      const evented = tickEvents(next, dt);
+      next = evented.state;
+      if (evented.fired) {
+        setEventBanner(evented.fired);
+        audio.alarm();
+      }
 
       const afterMe = player(next);
       if (beforeMe.shutdown && !afterMe.shutdown) audio.reboot();
       else if (!beforeMe.shutdown && afterMe.shutdown) audio.alarm();
 
-      // Activation time on the opposition's clock, not one tick of simulated time.
-      npcClock.current += dt;
-      if (!armedRef.current && NPC_EVERY - npcClock.current <= TELEGRAPH_MS / 1000) {
-        armedRef.current = true;
-        setArmed(true);
-      }
-      if (npcClock.current >= NPC_EVERY) {
-        npcClock.current = 0;
+      // The opposition acts every NPC_EVERY seconds of real time; the clock
+      // keeps its remainder, so a late frame does not delay the next volley.
+      const npc = npcTick(npcClock.current, dt);
+      npcClock.current = npc.clock;
+      for (let v = 0; v < npc.volleys; v++) {
         armedRef.current = false;
         setArmed(false);
+        const beforeVolley = next;
         const volley = npcVolley(next);
         next = volley.state;
+        const volleyBeat = beatFor(beforeVolley, next, volley.shot);
+        if (volleyBeat) playBeat(volleyBeat);
         // Every activation is a frame of the recording, shot or not.
         recording.current = record(recording.current, elapsed.current, { kind: 'volley' });
         if (volley.shot) {
@@ -158,6 +238,13 @@ export default function Play({ state, setState, onReturn, resume = false, condit
           else audio.hit();
         }
       }
+      if (npc.volleys === 0 && !armedRef.current && NPC_EVERY - npcClock.current <= TELEGRAPH_MS / 1000) {
+        armedRef.current = true;
+        setArmed(true);
+      }
+
+      const nowMe = player(next);
+      audio.bedHeat(nowMe.heat / Math.max(1, nowMe.heatCap));
 
       if (next !== current) {
         live.current = next;
@@ -166,8 +253,11 @@ export default function Play({ state, setState, onReturn, resume = false, condit
       redraw((tick) => tick + 1);
     }, TICK_MS);
 
-    return () => window.clearInterval(id);
-  }, [playShot, started, paused]);
+    return () => {
+      window.clearInterval(id);
+      audio.bedStop();
+    };
+  }, [playShot, startBed, started, paused]);
 
   // A wrecked target is replaced by the next live one, so fire never stalls.
   useEffect(() => {
@@ -175,7 +265,20 @@ export default function Play({ state, setState, onReturn, resume = false, condit
     if (next !== target) setTarget(next);
   }, [state.units, target]);
 
-  useEffect(() => () => window.clearTimeout(cardTimer.current), []);
+  useEffect(
+    () => () => {
+      window.clearTimeout(cardTimer.current);
+      window.clearTimeout(beatTimer.current);
+    },
+    [],
+  );
+
+  // The event card is an announcement, not a modal: it clears itself.
+  useEffect(() => {
+    if (!eventBanner) return;
+    const id = window.setTimeout(() => setEventBanner(null), 5200);
+    return () => window.clearTimeout(id);
+  }, [eventBanner]);
 
   // Escape puts the sheets away.
   useEffect(() => {
@@ -211,11 +314,23 @@ export default function Play({ state, setState, onReturn, resume = false, condit
     if (!liveNow || locked || !weapon || !targetUnit) return;
     if (!canFire(weapon, meNow, targetUnit, cool.current[weaponId], firedAt)) return;
 
-    const result = fireNow(current, targetUnit.id, weaponId, pushArmed, penalty);
+    const result = fireNow(
+      current,
+      targetUnit.id,
+      weaponId,
+      pushArmed,
+      penalty + squallAim(current),
+      introById(current.intro).aim,
+    );
     live.current = result.state;
     setState(() => result.state);
     if (!result.shot) return;
-    cool.current[weaponId] = rearm(weapon, firedAt);
+    // The first shot is the lesson: the coach card has done its job.
+    setCoachOpen(false);
+    const beat = beatFor(current, result.state, result.shot);
+    if (beat) playBeat(beat);
+    // One trigger at a time: the frame settles before the next barrel speaks.
+    cool.current = rearmVolley(meNow.weapons, cool.current, firedAt, weaponId);
     playShot(result.shot);
     recording.current = record(recording.current, elapsed.current, {
       kind: 'fire',
@@ -289,8 +404,41 @@ export default function Play({ state, setState, onReturn, resume = false, condit
   const rollOut = () => {
     resumeAudio();
     audio.click();
+    // The brief card's choice lands now, once, so the ground matches the plan.
+    const next = applyIntro(live.current, pickedIntro);
+    live.current = next;
+    setState(() => next);
     setStarted(true);
   };
+
+  // How the crew goes in, chosen on the brief card. Roll out applies it.
+  const chooseIntro = (id: IntroId) => {
+    if (started) return;
+    setPickedIntro(id);
+    audio.click();
+  };
+
+  /** Answers the event on screen inside its window; the counter-move lands at once. */
+  const answerNow = () => {
+    if (!liveNow) return;
+    const answered = answerEvent(live.current);
+    if (answered.state === live.current) return;
+    live.current = answered.state;
+    setState(() => answered.state);
+    const line = answered.line;
+    if (line) setEventBanner((banner) => (banner ? { ...banner, line } : banner));
+    audio.click();
+  };
+
+  // What the crew does with the field, chosen before they come home.
+  const chooseOutro = (id: OutroId) => {
+    setState((s) => ({ ...s, outro: id }));
+    audio.click();
+  };
+
+  const payout =
+    outroSalvage(state.scrap, state.outro).reduce((n, pile) => n + pile.amount, 0) +
+    (outroFlat(state.outro)?.amount ?? 0);
 
   const toggleMute = () => {
     const next = !mute;
@@ -299,6 +447,23 @@ export default function Play({ state, setState, onReturn, resume = false, condit
     if (!next) {
       resumeAudio();
       audio.click();
+      // Sound was started while muted: the fight bed comes up now.
+      if (liveNow) startBed();
+    }
+  };
+
+  /** The seed and every pressed input in a link: anyone can watch the fight. */
+  const copyShareLink = () => {
+    const link = `${window.location.origin}${window.location.pathname}${shareFight(recording.current)}`;
+    const note = `Fight link ready \u00b7 seed ${state.seed} \u00b7 ${recording.current.events.length} events`;
+    const fallback = () => {
+      window.prompt('Copy this fight link', link);
+      setLogNote(note);
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(link).then(() => setLogNote(`${note} \u00b7 copied`), fallback);
+    } else {
+      fallback();
     }
   };
 
@@ -317,6 +482,11 @@ export default function Play({ state, setState, onReturn, resume = false, condit
   const bandCount = (band: string) =>
     state.units.filter((u) => u.range === band && !u.destroyed).length;
 
+  // The intros this job offers: the shared ones plus the ones only this site knows.
+  const intros = introsFor(state.site);
+  // The event on screen can still be answered while its offer has time left.
+  const offer = state.eventOffer && state.eventOffer.left > 0 && eventBanner?.id === state.eventOffer.id ? state.eventOffer : null;
+
   const holdProgress =
     objective.kind === 'survive' ? `${Math.min(state.volleys, objective.volleys)}/${objective.volleys}` : null;
 
@@ -330,6 +500,7 @@ export default function Play({ state, setState, onReturn, resume = false, condit
         target={target}
         onPick={setTarget}
         shot={reduced ? null : fx}
+        beat={reduced ? null : worldBeat}
         field={state.field}
       />
       <div className="stage-grade" aria-hidden="true" />
@@ -346,6 +517,7 @@ export default function Play({ state, setState, onReturn, resume = false, condit
           <span className={`hud-chip ${chosen ? 'hot' : ''}`}>
             {chosen ? `TARGET · ${chosen.name}` : 'NO TARGET'}
           </span>
+          {state.road && <span className="hud-chip">{`ROAD · ${roadLabel(state.road)}`}</span>}
           {isDark(sky) && (
             <span className={`hud-chip ${penalty ? 'alarm' : ''}`}>
               {penalty ? `${darkWord(sky).toUpperCase()} · −${penalty} TO HIT` : `${lampsOn ? 'FLOODLIGHTS' : 'SCANNER'} · FIELD LIT`}
@@ -367,6 +539,9 @@ export default function Play({ state, setState, onReturn, resume = false, condit
               REACTOR DOWN{me.rebootFor ? ` · ${me.rebootFor.toFixed(1)}s` : ''}
             </span>
           )}
+          {(state.squallFor ?? 0) > 0 && (
+            <span className="hud-chip alarm">SQUALL · −2 TO HIT · {Math.ceil(state.squallFor ?? 0)}s</span>
+          )}
           {state.pilot.frozenFor ? <span className="hud-chip alarm">FROZEN</span> : null}
           {state.pilot.flightFor ? <span className="hud-chip alarm">FALLING BACK</span> : null}
           {state.foot ? <span className="hud-chip hot">ON FOOT · {state.foot.range}</span> : null}
@@ -382,6 +557,16 @@ export default function Play({ state, setState, onReturn, resume = false, condit
             title="Every shot rerolls at +2 Heat and a Reactor Overload Check"
           >
             Push {pushArmed ? 'armed' : 'off'}
+          </button>
+          <button
+            className="hud-btn feed-toggle"
+            onClick={() => {
+              setFeedOpen((v) => !v);
+              audio.click();
+            }}
+            aria-pressed={feedOpen}
+          >
+            {feedOpen ? 'Hide feed' : 'Feed'}
           </button>
           <button
             className="hud-btn"
@@ -442,17 +627,52 @@ export default function Play({ state, setState, onReturn, resume = false, condit
         </div>
       </aside>
 
-      <aside className="hud-feed">
-        <h2>Feed</h2>
-        {state.log
-          .slice(-10)
-          .reverse()
-          .map((line) => (
-            <p key={line.id} className={`line ${line.tone}`}>
-              {line.text}
-            </p>
-          ))}
-      </aside>
+      {feedOpen && (
+        <aside className="hud-feed" aria-live="polite">
+          <h2>Feed</h2>
+          {state.log
+            .slice(-10)
+            .reverse()
+            .map((line) => (
+              <p key={line.id} className={`line ${line.tone}`}>
+                {line.text}
+              </p>
+            ))}
+        </aside>
+      )}
+
+      {eventBanner && (
+        <div className="hud-event" role="status">
+          <span className="threat-tag">EVENT</span>
+          <strong>{eventBanner.name}</strong>
+          <span className="threat-note">{eventBanner.line}</span>
+          {offer && (
+            <button className="hud-btn event-answer" onClick={answerNow} title={offer.note}>
+              {offer.label} <em>{Math.ceil(offer.left)}s</em>
+            </button>
+          )}
+          {offer && <span className="event-note">{offer.note}</span>}
+        </div>
+      )}
+
+      {coach && coachOpen && liveNow && (
+        <aside className="hud-coach" role="note">
+          <span className="brief-kicker">First job &middot; how a fight runs</span>
+          <p>
+            <b>Shots recycle.</b> The frame settles for 2.2 s after any shot, and a hot gun takes 4.4 s or more. The bar
+            on the weapon shows the wait.
+          </p>
+          <p>
+            <b>Heat vents on its own.</b> Push buys a reroll for 2 Heat; at the Heat Cap the reactor may shut down.
+          </p>
+          <p>
+            <b>They fire every 6 s.</b> The INCOMING card names the frame and its weapon before it lands.
+          </p>
+          <button className="ghost" onClick={() => setCoachOpen(false)}>
+            Got it
+          </button>
+        </aside>
+      )}
 
       {armed && threat && !paused && (
         <div className={`hud-threat ${threat.weapon ? 'hot' : ''}`} key={threat.actorId}>
@@ -465,7 +685,7 @@ export default function Play({ state, setState, onReturn, resume = false, condit
         </div>
       )}
 
-      {fx && (
+      {fx && !beatFx && (
         <div className={`hud-roll ${fx.band}`} key={fx.n}>
           <span className="roll-who">{fx.by === 'npc' ? 'INCOMING' : 'YOU FIRED'}</span>
           <strong>{fx.roll}</strong>
@@ -611,7 +831,7 @@ export default function Play({ state, setState, onReturn, resume = false, condit
       {!started && engaged && (
         <div className="stage-modal">
           <div className="modal brief-card">
-            <span className="brief-kicker">Action scene</span>
+            <span className="brief-kicker">Action scene &middot; how you go in</span>
             <h2>{state.title}</h2>
             <p className="brief-objective">{objectiveLabel(objective)}</p>
             <ul className="brief-foes">
@@ -626,28 +846,30 @@ export default function Play({ state, setState, onReturn, resume = false, condit
                   </li>
                 ))}
             </ul>
-            <p className="brief-hint">
-              Weapons recycle on their own and the opposition fires on a clock — nothing waits for a turn. Push arms a
-              reroll at +2 Heat. You are in the {me.name}.
-            </p>
-            {myCover && (
-              <p className="brief-hint">
-                The {myCover.kind} at {myBand} Range costs incoming shots {COVER_SAVE[myCover.kind]}. Move and it is
-                someone else&apos;s.
+            {state.rival && (
+              <p className="brief-hint hot">
+                Rival on the field: {state.rival.boss} of {state.rival.crew}. &ldquo;{state.rival.line}&rdquo;
               </p>
             )}
+            <div className="pick" role="radiogroup" aria-label="How you go in">
+              {intros.map((option) => (
+                <button
+                  key={option.id}
+                  className={'pick-card' + (pickedIntro === option.id ? ' on' : '')}
+                  role="radio"
+                  aria-checked={pickedIntro === option.id}
+                  onClick={() => chooseIntro(option.id)}
+                >
+                  <span className="pick-kicker">{option.kicker}</span>
+                  <strong>{option.name}</strong>
+                </button>
+              ))}
+            </div>
+            <p className="brief-hint">{introById(pickedIntro).line}</p>
+            <p className="brief-hint hot">{introById(pickedIntro).effect}</p>
             {groundHazard && (
               <p className="brief-hint">
-                {groundHazard.kind === 'fire' ? 'Fire' : 'Collapsing ground'} at {myBand} Range takes 2 SP from you
-                every few seconds. Move off it.
-              </p>
-            )}
-            {isDark(sky) && (
-              <p className="brief-hint">
-                {sky.weather === 'dust' ? 'Dust storm' : 'Night'}:{' '}
-                {penalty
-                  ? `every shot loses ${penalty} unless the field is lit. Floodlights light it; a Scanner reads through it.`
-                  : 'the field is lit, so no shot is lost to the dark.'}
+                {groundHazard.kind === 'fire' ? 'Fire' : 'Collapsing ground'} at {myBand} Range bites every few seconds.
               </p>
             )}
             <div className="modal-actions">
@@ -659,19 +881,34 @@ export default function Play({ state, setState, onReturn, resume = false, condit
         </div>
       )}
 
-      {state.phase === 'aftermath' && (
+      {beatFx && (
+        <div className={`hud-beat ${beatFx.kind}`} key={beatFx.n} role="status">
+          <i className="beat-bar top" aria-hidden="true" />
+          <i className="beat-bar bottom" aria-hidden="true" />
+          <div className="beat-copy">
+            <span className="beat-kicker">{beatLabel(beatFx.kind, state.status === 'won')}</span>
+            <strong>{state.units.find((u) => u.id === beatFx.target)?.name ?? 'The hit'}</strong>
+            <span className="beat-note">
+              {beatFx.weapon}
+              {beatFx.by === 'npc' ? ' · incoming' : ''}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {state.phase === 'aftermath' && !beatFx && (
         <div className="stage-modal">
-          <div className="modal">
+          <div className="modal result-card">
             <h2>{state.status === 'won' ? 'Job done' : 'Driven off'}</h2>
             <p className="muted small">{objectiveLabel(objective)}</p>
             <p className="muted small">
               {state.status === 'won'
-                ? 'The wrecks are yours. Wrecked salvage scraps out at half its value, rounded up.'
+                ? 'The wrecks are on the field. What you take home is your choice.'
                 : 'The opposition holds the field. You limp home with what you carried.'}
             </p>
             {state.scrap.length > 0 && (
               <ul className="scrap">
-                {state.scrap.map((s) => (
+                {outroSalvage(state.scrap, state.outro).map((s) => (
                   <li key={s.source}>
                     <strong>{s.source}</strong>
                     <span>
@@ -681,13 +918,35 @@ export default function Play({ state, setState, onReturn, resume = false, condit
                 ))}
               </ul>
             )}
+            <span className="brief-kicker">After the fight</span>
+            <div className="pick" role="radiogroup" aria-label="What you do with the field">
+              {OUTROS.map((option) => (
+                <button
+                  key={option.id}
+                  className={'pick-card' + (outro.id === option.id ? ' on' : '')}
+                  role="radio"
+                  aria-checked={outro.id === option.id}
+                  onClick={() => chooseOutro(option.id)}
+                >
+                  <span className="pick-kicker">{option.kicker}</span>
+                  <strong>{option.name}</strong>
+                </button>
+              ))}
+            </div>
+            <p className="brief-hint">{outro.line}</p>
+            <p className="brief-hint hot">
+              {outro.effect}
+              {state.status === 'won' ? ` Pays ${payout} scrap.` : ''}
+            </p>
             {state.pilot.hp <= 0 && (
               <p className="hint">
                 The Pilot is out cold. A week in the Medbay brings them back; the sheet cannot deploy until then.
               </p>
             )}
-            <p className="hint">Structure damage comes home with you. Destroyed gear is gone for good.</p>
             <div className="modal-actions">
+              <button className="ghost" onClick={copyShareLink}>
+                Copy fight link
+              </button>
               <button className="ghost" onClick={saveFightLog}>
                 Save fight log
               </button>

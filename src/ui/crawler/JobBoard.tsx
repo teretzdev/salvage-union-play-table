@@ -3,6 +3,8 @@ import { ENCOUNTERS, npcById } from '../../data/npcs';
 import { siteById, worldNpc } from '../../data/world';
 import { RISK_LABEL, missionPay, standingLabel, standingOf, type Mission } from '../../engine/missions';
 import type { Campaign } from '../../engine/campaign';
+import { dailyJob } from '../../engine/daily';
+import { rivalDue } from '../../engine/rival';
 import { Pilot, Walker } from '../Walker';
 
 interface Props {
@@ -14,8 +16,36 @@ interface Props {
 }
 
 export default function JobBoard({ campaign, seed, onSeed, canDeploy, onDeploy }: Props) {
+  // The same date gives every player the same seeded job for the day.
+  const daily = dailyJob();
+  const rival = campaign.rival;
   return (
     <div className="dialog-stack">
+      <h4 className="section-title">Daily job</h4>
+      <article className="mission daily-job">
+        <div className="mission-head">
+          <span className="brief-kicker">
+            {daily.date} &middot; same for everyone
+          </span>
+          <strong>{daily.name}</strong>
+          <span className="muted small">Seed {daily.seed} for the whole day</span>
+        </div>
+        <span className="mission-goal">No patron, no fee: the fight everyone is playing today.</span>
+        <div className="mission-foot">
+          <span className="mission-pay">Free roam &middot; seed {daily.seed}</span>
+          <button className="primary" disabled={!canDeploy} onClick={() => onDeploy(daily.encounterId, daily.seed)}>
+            Take the daily job
+          </button>
+        </div>
+      </article>
+
+      <p className="hint">
+        Rival crew: {rival.boss} of {rival.crew}. It has taken {rival.jobs} job{rival.jobs === 1 ? '' : 's'} the crew turned
+        down and {rival.scores} loss{rival.scores === 1 ? '' : 'es'}.{' '}
+        {rivalDue(rival) ? 'It is out on the next job you take.' : 'It is keeping its distance for now.'}
+      </p>
+
+      <h4 className="section-title">This week&rsquo;s board</h4>
       <div className="board">
         {campaign.board.map((mission) => {
           const patron = worldNpc(mission.patronId);

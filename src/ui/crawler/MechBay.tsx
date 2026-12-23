@@ -1,16 +1,21 @@
 // The Mech itself: structure, pilot state, mounted racks and the parts shelf.
 import {
+  canPay,
+  chassisRepairCost,
   freeSlots,
   mountItem,
+  repairChassis,
+  restoreStructure,
   scrapItem,
   scrapValueOf,
   slotsUsed,
+  structureCost,
   unmountItem,
   type Campaign,
 } from '../../engine/campaign';
 import { GEAR } from '../../data/catalogue';
 import type { Pregen } from '../../data/pregens';
-import { Gauge, SlotBay, costLabel, type BayItem } from '../Instruments';
+import { CostTag, Gauge, SlotBay, costLabel, type BayItem } from '../Instruments';
 import { GearIcon, gearIcon } from '../Glyphs';
 
 interface Props {
@@ -30,6 +35,10 @@ export default function MechBay({ campaign, pregen, onChange }: Props) {
   const mech = pregen.mech;
   const free = freeSlots(campaign, pregen);
   const mounted = [...campaign.systems, ...campaign.modules];
+  // The bay is where a damaged frame is fixed, so the price stands at the top.
+  const missing = Math.max(0, mech.maxSp - campaign.sp);
+  const chassis = chassisRepairCost(pregen);
+  const fullRestore = structureCost(pregen, missing);
 
   return (
     <div className="dialog-stack">
@@ -40,6 +49,46 @@ export default function MechBay({ campaign, pregen, onChange }: Props) {
           <Gauge label="Pilot HP" value={campaign.pilotHp} max={pregen.pilot.hp} tone="hp" />
           <Gauge label="Stress" value={campaign.pilotStress} max={pregen.pilot.stress} tone="stress" />
         </div>
+        {missing > 0 && (
+          <div className="bay-repair">
+            <span className="brief-kicker">Repair &middot; {missing} SP down</span>
+            <div className="jobs">
+              {campaign.chassisDamaged ? (
+                <button
+                  className="job hot"
+                  disabled={!canPay(campaign.scrap, chassis)}
+                  onClick={() => onChange(repairChassis(campaign, pregen))}
+                >
+                  <CostTag cost={chassis} />
+                  <span className="job-name">Repair chassis</span>
+                  <span className="job-note">back to 1 SP</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    className="job"
+                    disabled={!canPay(campaign.scrap, structureCost(pregen, 2))}
+                    onClick={() => onChange(restoreStructure(campaign, pregen, 2))}
+                  >
+                    <CostTag cost={structureCost(pregen, 2)} />
+                    <span className="job-name">Weld 2 SP</span>
+                    <span className="job-note">bench patch</span>
+                  </button>
+                  <button
+                    className="job hot"
+                    disabled={!canPay(campaign.scrap, fullRestore)}
+                    onClick={() => onChange(restoreStructure(campaign, pregen, missing))}
+                  >
+                    <CostTag cost={fullRestore} />
+                    <span className="job-name">{`Restore all ${missing} SP`}</span>
+                    <span className="job-note">2 SP per scrap</span>
+                  </button>
+                </>
+              )}
+            </div>
+            <p className="hint">Needs Tech {mech.tech} scrap or better.</p>
+          </div>
+        )}
         <div className="hardpoints">
           {mounted.length === 0 && <span className="muted small">Bare chassis</span>}
           {mounted.map((name) => (

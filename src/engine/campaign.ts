@@ -12,6 +12,8 @@ import {
   type Mission,
   type Standing,
 } from './missions';
+import { outroById, outroFlat, outroRepair, outroSalvage } from './framing';
+import { newRival, rivalAfterFight, rivalNote, type Rival } from './rival';
 
 export type TechLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export const TECH_LEVELS: TechLevel[] = [1, 2, 3, 4, 5, 6];
@@ -67,6 +69,12 @@ export interface Campaign {
   board: Mission[];
   /** Reputation with the people out there, keyed by NPC id. */
   standing: Standing;
+  /** The rival crew that takes the jobs the crew turns down. */
+  rival: Rival;
+  /** True once the Pilot is dead: the run is over. */
+  dead: boolean;
+  /** True once the finished run has been folded into the record across runs. */
+  recorded: boolean;
   log: CampaignLogLine[];
   scenes: CampaignSceneRecord[];
 }
@@ -162,6 +170,9 @@ export function newCampaign(pregen: Pregen): Campaign {
     medbayWeeks: 0,
     board: generateBoard(1, seedFor(pregen.id)),
     standing: {},
+    rival: newRival(pregen.id),
+    dead: false,
+    recorded: false,
     log: [
       {
         week: 1,
@@ -206,8 +217,8 @@ export function campaignUnit(c: Campaign, pregen: Pregen): Unit {
 export const slotsUsed = (names: string[]): number =>
   names.reduce((n, name) => n + (GEAR[name]?.slots ?? 0), 0);
 
-/** A wrecked chassis or a Pilot in the Medbay keeps the Mech in the bay. */
-export const deployable = (c: Campaign): boolean => !c.chassisDamaged && c.sp > 0 && c.pilotHp > 0;
+/** A wrecked chassis, a Pilot in the Medbay or a dead Pilot keeps the Mech in the bay. */
+export const deployable = (c: Campaign): boolean => !c.dead && !c.chassisDamaged && c.sp > 0 && c.pilotHp > 0;
 
 // ------------------------------------------------------------------- downtime
 
@@ -220,6 +231,7 @@ export function payUpkeep(c: Campaign): Campaign {
 
 /** Medbay and rack time: free, per the quickstart's downtime rules. */
 export function restCrew(c: Campaign, pregen: Pregen): Campaign {
+  if (c.dead) return c;
   if (c.pilotHp >= pregen.pilot.hp && c.pilotStress === 0 && c.medbayWeeks === 0) return c;
   const weeks = Math.max(0, c.medbayWeeks - 1);
   const cleared = weeks === 0;
@@ -360,16 +372,35 @@ export function applyScene(c: Campaign, pregen: Pregen, scene: SceneState): Camp
   // The job that was taken off the board, if this was one of the offers.
   const mission = scene.missionId ? c.board.find((m) => m.id === scene.missionId) ?? null : null;
   const settled = mission ? settleMission(mission, scene.status === 'won') : null;
+  // The outro the crew picked is a spend, not a caption: it moves scrap, Stress
+  // and the patron's view of them.
+  const outro = outroById(scene.outro);
 
   const next = copy(c);
   next.systems = c.systems.filter((name) => intact.has(name));
   next.modules = c.modules.filter((name) => intact.has(name));
   next.sp = Math.max(0, me.sp);
   next.chassisDamaged = c.chassisDamaged || next.sp === 0 || me.destroyed || Boolean(me.inoperable);
+  // An outro that cuts plate off the wrecks patches the frame on the way home.
+  if (scene.status === 'won' && !next.chassisDamaged) {
+    next.sp = Math.min(pregen.mech.maxSp, next.sp + outroRepair(scene.outro));
+  }
   next.pilotHp = Math.max(0, scene.pilot.hp);
-  next.pilotStress = scene.pilot.stress;
+  next.pilotStress = Math.max(0, scene.pilot.stress + outro.stress);
   next.week = c.week + 1;
   next.upkeepPaid = false;
+
+  // A dead Pilot ends the run; the crawler keeps the log for the record.
+  next.dead = c.dead || scene.injury === 'death';
+
+  // The rival takes the board offers the crew turned down and grows on a loss.
+  const rivalOutcome = {
+    refused: c.board.filter((m) => m.id !== scene.missionId).length,
+    won: scene.status === 'won',
+    appeared: Boolean(scene.rival),
+  };
+  next.rival = rivalAfterFight(c.rival, rivalOutcome);
+  const rivalLine = rivalNote(next.rival, rivalOutcome);
 
   // A lasting injury follows the Pilot home and costs Medbay weeks.
   if (scene.injury === 'minor') {
@@ -389,17 +420,24 @@ export function applyScene(c: Campaign, pregen: Pregen, scene: SceneState): Camp
     next.bonusAp = c.bonusAp + 1;
   }
   if (mission && settled) {
-    next.standing = shiftStanding(next.standing, mission.patronId, settled.delta);
+    next.standing = shiftStanding(next.standing, mission.patronId, settled.delta + outro.standing);
   }
   // A new week means a fresh board, seeded by the run so far.
   next.board = generateBoard(next.week, seedFor(pregen.id) + next.scenes.length * 31 + next.week);
 
   let gained = 0;
   if (scene.status === 'won') {
-    for (const pile of scene.scrap) {
+    for (const pile of outroSalvage(scene.scrap, scene.outro)) {
       const tech = Math.min(6, Math.max(1, Math.round(pile.tech))) as TechLevel;
       next.scrap[tech] += pile.amount;
       gained += pile.amount;
+    }
+    // Some outros bring scrap that was never in a wreck.
+    const flat = outroFlat(scene.outro);
+    if (flat) {
+      const tech = Math.min(6, Math.max(1, Math.round(flat.tech))) as TechLevel;
+      next.scrap[tech] += flat.amount;
+      gained += flat.amount;
     }
   }
 
@@ -417,7 +455,12 @@ export function applyScene(c: Campaign, pregen: Pregen, scene: SceneState): Camp
     : ` The ${pregen.mech.name} comes home at ${next.sp}/${pregen.mech.maxSp} SP.`;
 
   const jobLine = mission && settled ? ` ${settled.note}` : '';
-  return say(next, `${summary}${jobLine}${gearLine}${damageLine} Back at the crawler for downtime.`);
+  const outroLine = outro.id === 'field' ? '' : ` After the fight: ${outro.name.toLowerCase()}.`;
+  const after = say(
+    next,
+    `${summary}${jobLine}${outroLine}${gearLine}${damageLine}${next.dead ? ` ${pregen.callsign} is dead. This crew's run is over.` : ' Back at the crawler for downtime.'}`,
+  );
+  return rivalLine ? say(after, rivalLine) : after;
 }
 
 // ---------------------------------------------------------------- persistence
@@ -484,6 +527,12 @@ function hydrate(parsed: Campaign): Campaign {
         ? parsed.board
         : generateBoard(parsed.week, seedFor(parsed.pilotId)),
     standing: parsed.standing && typeof parsed.standing === 'object' ? parsed.standing : {},
+    rival:
+      parsed.rival && typeof parsed.rival === 'object' && typeof parsed.rival.crew === 'string'
+        ? parsed.rival
+        : newRival(parsed.pilotId),
+    dead: Boolean(parsed.dead),
+    recorded: Boolean(parsed.recorded),
   };
 }
 

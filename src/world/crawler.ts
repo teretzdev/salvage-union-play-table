@@ -10,6 +10,7 @@ import { buildInterior } from './legacy/interior.js';
 import { buildMechBay } from './legacy/mechbay.js';
 import { createMaterials } from './legacy/textures.js';
 import { buildWalker, type WalkerVariant } from '../three/walkerModel';
+import type { MechSpec } from '../three/mechSpec';
 import { buildWasteland, makeRenderer } from './wasteland';
 import { conditionsFor, type Conditions } from './conditions';
 import { DEFAULT_QUALITY, QUALITY, type Quality } from './quality';
@@ -55,6 +56,8 @@ export interface CrawlerHooks {
 /** The frame the run fields: its pattern, its damage, and the gear bolted to it. */
 export interface CrawlerMech {
   variant?: WalkerVariant;
+  /** The frame's body: legs, arms, cockpit, weapon mount and paint. */
+  spec?: MechSpec;
   damaged?: boolean;
   gear?: string[];
 }
@@ -264,7 +267,7 @@ export function createCrawlerRun(
   const fit: CrawlerMech = { ...mechFit };
   const buildMech = () =>
     buildWalker({
-      variant: fit.variant ?? 'heavy',
+      spec: fit.spec,
       tone: 'union',
       damaged: !!fit.damaged,
       gear: fit.gear ?? [],
@@ -296,6 +299,8 @@ export function createCrawlerRun(
   /** Everything a room shows about the run, kept beside the room. */
   let roomState: RoomState = { scrap: 0, fed: false, pins: 0 };
   const propGroups: Partial<Record<RoomId, THREE.Group>> = {};
+  /** The cantina's cook, once the room is built: stirred and tossed on the clock. */
+  let cantinaCook: { update(t: number): void } | null = null;
 
   const pinMat = new THREE.MeshStandardMaterial({ color: 0x2a1c0a, emissive: 0xffc267, emissiveIntensity: 2.4, roughness: 0.5 });
   const crateMat = new THREE.MeshStandardMaterial({ map: textures.panel, color: 0x7a5539, roughness: 0.95, metalness: 0.25 });
@@ -348,12 +353,12 @@ export function createCrawlerRun(
       g.add(ring);
     } else if (id === 'cantina') {
       if (roomState.fed) {
-        // The counter is serving: a queue in the aisle, mugs on the near table
+        // The cook is serving: a queue beside the cart, mugs on the near table
         // and the lamps up over it, so a fed crawler reads from the hatch.
-        g.add(patron(-0.9, 3.3, 0.12, jacket(0x415c52)));
-        g.add(patron(0.1, 3.42, -0.1, jacket(0x7c4b2c)));
-        g.add(patron(0.95, 3.28, 0.2, jacket(0x3d4a5c)));
-        for (const [mx, mz] of [[-1.05, 2.18], [0.35, 2.45], [0.9, 2.4]]) {
+        g.add(patron(1.85, 2.95, -Math.PI / 2, jacket(0x415c52)));
+        g.add(patron(1.9, 3.45, -Math.PI / 2, jacket(0x7c4b2c)));
+        g.add(patron(1.78, 3.88, -Math.PI / 2 - 0.2, jacket(0x3d4a5c)));
+        for (const [mx, mz] of [[-1.05, 1.78], [0.35, 2.05], [0.9, 2.0]]) {
           const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.045, 0.11, 8), materials.hull);
           mug.position.set(mx, -0.55, mz);
           g.add(mug);
@@ -458,6 +463,7 @@ export function createCrawlerRun(
       mechSlot = (builtRoom as { mechSlot?: THREE.Group }).mechSlot ?? null;
       if (mechSlot) markMech(mechSlot);
     }
+    if (id === 'cantina') cantinaCook = (builtRoom as { cook?: { update(t: number): void } }).cook ?? null;
     const group = builtRoom.group as THREE.Group;
     crawler.updateMatrixWorld(true);
     group.position.copy(roomAnchors[id]).applyMatrix4(crawler.matrixWorld);
@@ -540,8 +546,9 @@ export function createCrawlerRun(
 
   /** Mounted gear changed: put the new fit in the stall and on the walker. */
   const setMech = (next: CrawlerMech) => {
-    const key = (m: CrawlerMech) => `${m.variant ?? 'heavy'}|${m.damaged ? 1 : 0}|${(m.gear ?? []).join(',')}`;
+    const key = (m: CrawlerMech) => `${m.spec?.id ?? m.variant ?? 'heavy'}|${m.damaged ? 1 : 0}|${(m.gear ?? []).join(',')}`;
     if (key(next) === key(fit)) return;
+    fit.spec = next.spec;
     fit.variant = next.variant;
     fit.damaged = next.damaged;
     fit.gear = next.gear;
@@ -688,6 +695,7 @@ export function createCrawlerRun(
     }
 
     world.update(dt, t);
+    if (view.mode === 'cantina') cantinaCook?.update(t);
     const sway = still ? 0 : t;
 
     if (!still) {

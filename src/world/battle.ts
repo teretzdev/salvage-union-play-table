@@ -3,9 +3,11 @@
 // a tracer and a burst of sparks where it lands.
 import * as THREE from 'three';
 import { buildWalker } from '../three/walkerModel';
+import { mechSpecFor } from '../three/mechSpec';
 import { buildWasteland, glowTexture, makeRenderer } from './wasteland';
 import { isDark, type Conditions } from './conditions';
 import type { Field } from '../engine/terrain';
+import { POSES, R_HEAD, idlePose, joints, mirror, type Direction, type Joints, type Pose } from './stickRig';
 
 export interface BattleUnitView {
   id: string;
@@ -26,17 +28,103 @@ export interface BattleHandle {
   sync(units: BattleUnitView[]): void;
   setTarget(id: string | null): void;
   fire(fromId: string, toId: string): void;
+  /** A hit worth looking at: the camera goes in and the world runs slow. */
+  beat(id: string, kind: 'critical' | 'finish', holdMs: number): void;
   resize(): void;
   dispose(): void;
 }
 
 const BAND_Z: Record<string, number> = { Close: 2, Medium: -11, Long: -26, Far: -44 };
 
-const variantFor = (name: string) => {
-  if (/jackhammer|quad|spider/i.test(name)) return 'quad' as const;
-  if (/gopher|mantis|scout|runner|mule/i.test(name)) return 'light' as const;
-  return 'heavy' as const;
-};
+
+
+/**
+ * A humanoid on foot, drawn as a stick figure on a billboard: a flat canvas
+ * redrawn from the shared rig. The mechs stay full 3D walkers; only the small
+ * human figures use the stick-figure skill rig.
+ */
+interface StickFigure {
+  sprite: THREE.Sprite;
+  texture: THREE.CanvasTexture;
+  facing: Direction;
+  paint(pose: Pose, rot: number): void;
+}
+
+const STICK_TEX = 512;
+const STICK_GROUND = 468;
+const STICK_S = 0.551;
+
+function stickFigure(tone: 'union' | 'npc', facing: Direction): StickFigure {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = STICK_TEX;
+  const c = canvas.getContext('2d')!;
+  const color = tone === 'union' ? '#9feee4' : '#ff7a48';
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearFilter;
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, alphaTest: 0.04 }),
+  );
+  const height = 2.7;
+  sprite.scale.set(height, height, 1);
+  sprite.center.set(0.5, 0);
+  // The ground line sits a little above the bottom edge of the texture.
+  sprite.position.y = ((STICK_TEX - STICK_GROUND) / STICK_TEX) * height;
+
+  const chains: (keyof Joints)[][] = [
+    ['hip', 'l_knee', 'l_foot'],
+    ['hip', 'r_knee', 'r_foot'],
+    ['hip', 'sh'],
+    ['sh', 'l_elbow', 'l_hand'],
+    ['sh', 'r_elbow', 'r_hand'],
+    ['sh', 'head'],
+  ];
+
+  const paint = (pose: Pose, rot: number) => {
+    c.clearRect(0, 0, STICK_TEX, STICK_TEX);
+    const p = facing > 0 ? pose : mirror(pose);
+    const J = joints(p, STICK_TEX / 2, STICK_GROUND, STICK_S);
+    c.save();
+    if (rot) {
+      // Lying figures turn a quarter turn about the hip and shrink to fit the sprite.
+      c.translate(J.hip[0], J.hip[1]);
+      c.rotate((rot * Math.PI) / 180);
+      c.scale(0.8, 0.8);
+      c.translate(-J.hip[0], -J.hip[1]);
+    }
+    c.strokeStyle = color;
+    c.fillStyle = color;
+    c.lineWidth = 20 * STICK_S;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    for (const chain of chains) {
+      const first = J[chain[0]];
+      c.beginPath();
+      c.moveTo(first[0], first[1]);
+      for (let i = 1; i < chain.length; i++) {
+        const pt = J[chain[i]];
+        c.lineTo(pt[0], pt[1]);
+      }
+      c.stroke();
+    }
+    const [hx, hy] = J.head;
+    c.beginPath();
+    c.arc(hx, hy, R_HEAD * STICK_S, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.92)';
+    c.lineWidth = 8 * STICK_S;
+    c.beginPath();
+    c.moveTo(hx + facing * 14 * STICK_S, hy - 8 * STICK_S);
+    c.lineTo(hx + facing * 38 * STICK_S, hy - 2 * STICK_S);
+    c.stroke();
+    c.restore();
+    texture.needsUpdate = true;
+  };
+
+  paint(POSES.stance, 0);
+  return { sprite, texture, facing, paint };
+}
 
 /** A dismounted pilot: small, unarmoured, still a target. */
 function pilotFigure(tone: 'union' | 'npc') {
@@ -78,6 +166,11 @@ interface UnitRig {
   destroyed: boolean;
   shutdown: boolean;
   targetable: boolean;
+  stick: StickFigure | null;
+  hurtUntil: number;
+  fireUntil: number;
+  lastStickAt: number;
+  lastStickKey: string;
 }
 
 interface Tracer {
@@ -123,6 +216,13 @@ export function createBattlefield(
   let targetId: string | null = null;
   let shake = 0;
   let clock = 0;
+  // The finishing beat: how long the camera stays in and the world stays slow.
+  let beatLeft = 0;
+  // The OS asks for less motion: no drift, no shake, no push-in on a beat.
+  const calm = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // The pose the beat camera holds: where the hit landed, and where it stands.
+  const beatAt = new THREE.Vector3();
+  const beatCam = new THREE.Vector3();
 
   const proxyMat = new THREE.MeshBasicMaterial({ visible: false });
 
@@ -264,8 +364,10 @@ export function createBattlefield(
   const laneSpread = (list: BattleUnitView[], unit: BattleUnitView) => {
     const sameSide = list.filter((k) => k.side === unit.side);
     const i = sameSide.findIndex((k) => k.id === unit.id);
-    if (sameSide.length < 2) return unit.side === 'union' ? -1.5 : 2.5;
-    return (i - (sameSide.length - 1) / 2) * 8 + (unit.side === 'union' ? -2 : 2.5);
+    // The opposition starts to the right of the crew lane, so a pilot on foot
+    // does not end up hidden behind the player's Mech.
+    if (unit.side === 'npc') return 2.5 + i * 3.5;
+    return sameSide.length < 2 ? -1.5 : (i - (sameSide.length - 1) / 2) * 8 - 2;
   };
 
   const groups = new Map<string, BattleUnitView[]>();
@@ -281,7 +383,14 @@ export function createBattlefield(
     const z = (BAND_Z[u.range] ?? 0) + (u.side === 'union' ? 2.5 : 0);
 
     const group = new THREE.Group();
-    const body = u.kind === 'mech' ? buildWalker({ variant: variantFor(u.name), tone: u.side === 'npc' ? 'npc' : 'union' }) : pilotFigure(u.side === 'npc' ? 'npc' : 'union');
+    const facing: Direction = u.side === 'union' ? 1 : -1;
+    const stick = u.kind === 'pilot' ? stickFigure(u.side === 'npc' ? 'npc' : 'union', facing) : null;
+    const body =
+      u.kind === 'mech'
+        ? buildWalker({ spec: mechSpecFor(u.name), tone: u.side === 'npc' ? 'npc' : 'union' })
+        : stick
+          ? stick.sprite
+          : pilotFigure(u.side === 'npc' ? 'npc' : 'union');
 
     if (u.kind === 'mech') {
       body.rotation.y = u.side === 'union' ? Math.PI : 0;
@@ -317,6 +426,11 @@ export function createBattlefield(
       destroyed: u.destroyed,
       shutdown: u.shutdown,
       targetable: u.side !== 'union',
+      stick,
+      hurtUntil: 0,
+      fireUntil: 0,
+      lastStickAt: -1,
+      lastStickKey: '',
     });
   }
 
@@ -397,6 +511,7 @@ export function createBattlefield(
   const camTarget = new THREE.Vector3(-1.2, 2.0, -4);
   const camGoal = new THREE.Vector3(-1.2, 2.0, -4);
   const camPos = new THREE.Vector3(6.4, 5.2, 17.6);
+  const camDrift = new THREE.Vector3(6.4, 5.2, 17.6);
 
   function resize() {
     const w = canvas.clientWidth || 960;
@@ -418,37 +533,87 @@ export function createBattlefield(
     raf = requestAnimationFrame(frame);
     const dt = Math.min((now - last) / 1000, 0.05);
     last = now;
-    clock += dt;
+    // A beat drops the world into slow motion: the sparks hang, the frames settle.
+    if (calm) beatLeft = 0;
+    const worldDt = beatLeft > 0 ? dt * 0.3 : dt;
+    beatLeft = Math.max(0, beatLeft - dt);
+    clock += worldDt;
 
-    world.update(dt, clock);
+    world.update(worldDt, clock);
 
     // walkers idle: a slow hydraulic bob, heavier frames lag a beat behind
     for (const rig of rigs.values()) {
+      rig.blob.position.set(rig.group.position.x, 0.06, rig.group.position.z);
+      if (rig.stick) {
+        // Stick-figure humanoids: redraw the billboard from the rig when the
+        // pose changes, and at about 20 fps for the breathing idle.
+        const key = rig.destroyed
+          ? 'down'
+          : rig.shutdown
+            ? 'off'
+            : clock < rig.hurtUntil
+              ? 'hurt'
+              : clock < rig.fireUntil
+                ? 'fire'
+                : 'idle';
+        if (key !== rig.lastStickKey || now - rig.lastStickAt > 45) {
+          rig.lastStickAt = now;
+          rig.lastStickKey = key;
+          let pose: Pose;
+          let rot = 0;
+          if (rig.destroyed) {
+            pose = POSES.down;
+            rot = -rig.stick.facing * 90;
+          } else if (rig.shutdown) {
+            pose = POSES.slump;
+          } else if (key === 'hurt') {
+            pose = POSES.hurt;
+          } else if (key === 'fire') {
+            pose = POSES.fire;
+          } else {
+            pose = idlePose(clock * 1.15 + rig.phase);
+          }
+          rig.stick.paint(pose, rot);
+        }
+        continue;
+      }
       if (rig.destroyed) continue;
       const heavy = rig.kind === 'mech' ? 1 : 0.4;
       rig.group.position.y = Math.sin(clock * 1.1 + rig.phase) * 0.045 * heavy;
-      rig.blob.position.set(rig.group.position.x, 0.06, rig.group.position.z);
       rig.body.rotation.z = Math.sin(clock * 0.8 + rig.phase) * 0.012 * heavy;
       if (rig.shutdown) rig.body.position.y = -0.1;
     }
 
-    // camera: slow drift, and a lean toward whatever is targeted
+    // camera: a beat takes it close to the hit; otherwise it drifts, leaning
+    // toward whatever is targeted.
     const focus = targetId ? rigs.get(targetId) : null;
     // The camera belongs to your frame: it stays behind it and only leans
     // toward whatever is targeted.
     const base = rigs.get(playerId) ?? focus;
     const px = base ? base.group.position.x : 0;
     const pz = base ? base.group.position.z : 3;
-    const lean = focus ? (focus.group.position.x - px) * 0.16 : 0;
-    camGoal.set(px + lean + 0.9, 2.4, pz - 8.6);
-    camTarget.lerp(camGoal, Math.min(1, dt * 1.4));
+    const beatOn = beatLeft > 0 && !calm;
 
-    camPos.set(
-      px + 5.6 + Math.sin(clock * 0.11) * 1.1,
-      5.2 + Math.sin(clock * 0.17) * 0.3,
-      pz + 12.8 + Math.cos(clock * 0.09) * 1.0,
-    );
-    shake = Math.max(0, shake - dt * 2.2);
+    // While a beat holds, nothing else is allowed to pull the camera.
+    if (!beatOn) {
+      const lean = focus && !calm ? (focus.group.position.x - px) * 0.16 : 0;
+      // Aim low enough that ground-level figures sit above the HUD rail.
+      camGoal.set(px + lean + 0.9, 0.8, pz - 8.6);
+      camTarget.lerp(camGoal, Math.min(1, dt * 1.4));
+      camDrift.set(
+        px + 5.6 + (calm ? 0 : Math.sin(clock * 0.11) * 1.1),
+        5.2 + (calm ? 0 : Math.sin(clock * 0.17) * 0.3),
+        pz + 12.8 + (calm ? 0 : Math.cos(clock * 0.09) * 1.0),
+      );
+      camPos.lerp(camDrift, Math.min(1, dt * 1.8));
+    }
+
+    // A beat overrides the drift: the hit is held in the middle of the frame.
+    if (beatOn) {
+      camPos.copy(beatCam);
+      camTarget.copy(beatAt);
+    }
+    shake = calm ? 0 : Math.max(0, shake - dt * 2.2);
     camera.position.copy(camPos);
     camera.position.x += (Math.random() - 0.5) * shake * 0.5;
     camera.position.y += (Math.random() - 0.5) * shake * 0.35;
@@ -530,17 +695,20 @@ export function createBattlefield(
         rig.group.position.x += (spread - rig.group.position.x) * 0.12;
         rig.proxy.position.set(rig.group.position.x, rig.kind === 'mech' ? 2.8 : 1.2, rig.group.position.z);
 
-        // wrecked frames sag and go dark; shut-down ones slump
-        const body = rig.body as THREE.Object3D & { rotation: THREE.Euler };
-        if (u.destroyed) {
-          body.rotation.z = 0.42;
-          body.position.y = -1.4;
-        } else if (rig.shutdown) {
-          body.rotation.z = 0.08;
-          body.position.y = -0.12;
-        } else {
-          body.rotation.z = 0;
-          body.position.y = 0;
+        // wrecked frames sag and go dark; shut-down ones slump.
+        // Stick figures read the same flags straight in their frame loop.
+        if (!rig.stick) {
+          const body = rig.body as THREE.Object3D & { rotation: THREE.Euler };
+          if (u.destroyed) {
+            body.rotation.z = 0.42;
+            body.position.y = -1.4;
+          } else if (rig.shutdown) {
+            body.rotation.z = 0.08;
+            body.position.y = -0.12;
+          } else {
+            body.rotation.z = 0;
+            body.position.y = 0;
+          }
         }
       }
     },
@@ -551,17 +719,35 @@ export function createBattlefield(
       const from = rigs.get(fromId);
       const to = rigs.get(toId);
       if (!from || !to) return;
-      const start = new THREE.Vector3(from.group.position.x + 0.9, 3.0, from.group.position.z);
-      const end = new THREE.Vector3(to.group.position.x, 2.6, to.group.position.z);
+      if (from.stick) from.fireUntil = clock + 0.3;
+      if (to.stick) to.hurtUntil = clock + 0.38;
+      const start = new THREE.Vector3(from.group.position.x + 0.9, from.stick ? 1.25 : 3.0, from.group.position.z);
+      const end = new THREE.Vector3(to.group.position.x, to.stick ? 1.15 : 2.6, to.group.position.z);
       muzzle(start, 0xffb060);
       tracer(start, end);
       window.setTimeout(() => sparks(end), 120);
+    },
+    beat(id, kind, holdMs) {
+      // Less motion: no push-in, no shake, no slow-motion hold.
+      if (calm) return;
+      const rig = rigs.get(id);
+      if (!rig) return;
+      // The hold is the HUD's hold: the camera and the slow motion end together.
+      beatLeft = Math.max(0.4, holdMs / 1000);
+      shake = Math.min(1.4, shake + 0.9);
+      const height = rig.kind === 'mech' ? 2.6 : 1.15;
+      beatAt.set(rig.group.position.x, height, rig.group.position.z);
+      // Three-quarter, low, and close: the hit fills the frame.
+      beatCam.set(beatAt.x + 3.4, 2.5 + height * 0.4, beatAt.z + 11.4);
+      sparks(beatAt);
+      window.setTimeout(() => sparks(beatAt.clone().add(new THREE.Vector3(0, 1.5, 0))), 150);
     },
     resize,
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);
       canvas.removeEventListener('pointerdown', pick);
+      for (const rig of rigs.values()) rig.stick?.texture.dispose();
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         if (m.geometry) m.geometry.dispose();

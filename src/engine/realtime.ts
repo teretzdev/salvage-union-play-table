@@ -100,9 +100,9 @@ export function reboot(state: SceneState, dt: number): SceneState {
 
 /**
  * Bad ground bites on a clock, the same clock the rest of the fight runs on:
- * whoever stands in fire or on unstable ground loses SP when the timer comes
- * round, and the timer resets. Cover decides where a shot goes; this decides
- * where a frame can stand.
+ * whoever stands in fire or on unstable ground loses SP (Mechs) or HP (Pilots
+ * and creatures) when the timer comes round, and the timer resets. Cover
+ * decides where a shot goes; this decides where a frame can stand.
  */
 export function hazards(state: SceneState, dt: number): SceneState {
   if (state.phase !== 'scene' || state.status !== 'playing' || !state.field) return state;
@@ -135,6 +135,17 @@ export function hazards(state: SceneState, dt: number): SceneState {
       pilot = { ...pilot, hp };
       log = pushLine(log, 'hit', `${HAZARD_WORD[hazard.kind]} burns the Pilot for ${amount} HP (${hp}/${pilot.maxHp}).`);
       return { ...u, hazardFor: HAZARD_EVERY };
+    }
+
+    // Pilots and creatures have no Structure: bad ground burns their HP.
+    if (u.kind !== 'mech') {
+      const hp = Math.max(0, u.hp - amount);
+      log = pushLine(
+        log,
+        'hit',
+        `${HAZARD_WORD[hazard.kind]} takes ${amount} HP from ${u.name} (${hp}/${u.maxHp}).`,
+      );
+      return { ...u, hp, destroyed: u.side === 'npc' && hp <= 0, hazardFor: HAZARD_EVERY };
     }
 
     const sp = Math.max(0, u.sp - amount);
@@ -201,6 +212,8 @@ export function fireNow(
   push: boolean,
   /** Points lost to night or dust, from the sky the fight is played in. */
   penalty = 0,
+  /** Points gained on this shot, from how the crew went in. */
+  aim = 0,
 ): { state: SceneState; shot: Shot | null } {
   if (state.phase !== 'scene' || state.status !== 'playing') return { state, shot: null };
   const me = player(state);
@@ -215,7 +228,7 @@ export function fireNow(
 
   // The turn flags are what gate the rules atoms; clear them for this action.
   let next: SceneState = { ...state, turn: 'union', acted: false, moved: false, pushed: false, pending: null };
-  next = beginAttack(next, targetId, weaponId, penalty);
+  next = beginAttack(next, targetId, weaponId, penalty, aim);
   if (!next.pending) return { state: next, shot: null };
 
   if (push) next = pushRoll(next);

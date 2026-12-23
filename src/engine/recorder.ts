@@ -109,3 +109,50 @@ export function parseRecording(text: string): FightRecording | null {
     return null;
   }
 }
+
+// ------------------------------------------------------------- share links
+
+const toBase64Url = (text: string): string => {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (const byte of bytes) bin += String.fromCharCode(byte);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+
+const fromBase64Url = (text: string): string => {
+  const base = text.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(base + '='.repeat((4 - (base.length % 4)) % 4));
+  const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+};
+
+/** The URL fragment for a fight: the start scene and every input, written short. */
+export const shareFight = (rec: FightRecording): string => {
+  const thin = {
+    v: 1,
+    s: rec.start,
+    e: rec.events.map((event) => [Math.round(event.at), event.action]),
+  };
+  return `#fight=${toBase64Url(JSON.stringify(thin))}`;
+};
+
+/** Reads a shared fight back out of a URL fragment, or null if it is not one. */
+export function readSharedFight(hash: string): FightRecording | null {
+  const match = /(?:^|[#&?])fight=([A-Za-z0-9_-]+)/.exec(hash);
+  if (!match) return null;
+  try {
+    const raw = JSON.parse(fromBase64Url(match[1])) as { v?: number; s?: unknown; e?: unknown };
+    if (!raw || raw.v !== 1 || !Array.isArray(raw.e)) return null;
+    const events: FightEvent[] = [];
+    for (const row of raw.e as unknown[]) {
+      if (!Array.isArray(row) || row.length !== 2) continue;
+      const [at, action] = row as [unknown, unknown];
+      if (typeof at !== 'number' || !Number.isFinite(at) || at < 0) continue;
+      const event = { at, action } as FightEvent;
+      if (isEvent(event)) events.push(event);
+    }
+    return parseRecording(JSON.stringify({ version: 1, start: raw.s, events }));
+  } catch {
+    return null;
+  }
+}

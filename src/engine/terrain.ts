@@ -1,7 +1,7 @@
 // The ground the fight stands on: cover in the range bands, and bad ground that
 // bites. Pure and seeded, so a job always lays out the same field, and the
 // rules for using it live here rather than in the view.
-import { RANGE_BANDS, nextRandom, type RangeBand, type Weapon } from './core';
+import { RANGE_BANDS, hashText, nextRandom, type RangeBand, type Weapon } from './core';
 
 export type CoverKind = 'wreck' | 'wall' | 'rock' | 'crest';
 export type HazardKind = 'fire' | 'unstable';
@@ -40,7 +40,7 @@ export const COVER_WORD: Record<CoverKind, string> = {
 /** Weapons that go over or around cover. */
 const IGNORES_COVER = ['Area Effect', 'Snipe'];
 
-/** What one hazard tick costs, in SP (or HP, for a Pilot on foot). */
+/** What one hazard tick costs, in SP for a Mech or HP for a Pilot or creature. */
 export const HAZARD_DAMAGE: Record<HazardKind, number> = { fire: 2, unstable: 1 };
 
 /** How the bad ground reads in the feed. */
@@ -52,16 +52,6 @@ export const HAZARD_WORD: Record<HazardKind, string> = {
 /** Seconds between hazard ticks. */
 export const HAZARD_EVERY = 4;
 
-/** Stable string hash, so a field depends on the job and the seed only. */
-function hash(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
-
 const pick = <T,>(list: T[], r: number): T => list[Math.min(list.length - 1, Math.floor(r * list.length))];
 
 /**
@@ -71,7 +61,7 @@ const pick = <T,>(list: T[], r: number): T => list[Math.min(list.length - 1, Mat
  * fight is a shooting gallery.
  */
 export function buildField(seed: number, id: string): Field {
-  let state = (seed ^ hash(id)) >>> 0;
+  let state = (seed ^ hashText(id)) >>> 0;
   const roll = (): number => {
     const [value, next] = nextRandom(state);
     state = next;

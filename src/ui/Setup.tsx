@@ -1,114 +1,141 @@
-import { useState } from 'react';
+// The way in: no cards. The hub of the start screen is a hangar you walk with
+// the pointer. Hover lights a frame, a click steps in close and powers it up,
+// and only then do the numbers for that Mech come up.
+import { useEffect, useState } from 'react';
 import { PREGENS } from '../data/pregens';
+import type { RunRecord } from '../engine/record';
 import { GearIcon, gearIcon } from './Glyphs';
-import { walkerVariantFor } from './Walker';
-import { Walker3D } from './Walker3D';
-import { World } from './World';
+import Hangar from './Hangar';
+import { audio } from './sound';
 
 interface Props {
   onSignOn: (pregenId: string) => void;
+  /** The record kept across runs, shown under the hangar heading. */
+  record?: RunRecord;
 }
 
-const TERMS: [string, string][] = [
-  ['Structure', 'carries between jobs, paid in scrap'],
-  ['Gear', 'destroyed in the field stays destroyed'],
-  ['Scrap', 'banks by Tech Level at the crawler'],
-  ['Save', 'this browser, so refresh keeps the run'],
-];
+export default function Setup({ onSignOn, record }: Props) {
+  const [focused, setFocused] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const chosen = PREGENS.find((p) => p.id === focused) ?? null;
+  const under = PREGENS.find((p) => p.id === hovered) ?? null;
 
-export default function Setup({ onSignOn }: Props) {
-  const [selected, setSelected] = useState(PREGENS[0].id);
-  const chosen = PREGENS.find((p) => p.id === selected)!;
+  // A servo answers the pointer, so the hangar feels alive before a click.
+  useEffect(() => {
+    if (hovered) audio.servo();
+  }, [hovered]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setFocused(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const stepIn = (id: string) => {
+    audio.powerUp();
+    setFocused(id);
+    setHovered(null);
+  };
+
+  const stepBack = () => {
+    audio.click();
+    setFocused(null);
+  };
+
+  const confirm = (id: string) => {
+    audio.confirm();
+    onSignOn(id);
+  };
 
   return (
-    <main className="setup">
-      <World mode="title" />
-      <section className="setup-head">
-        <h2>Sign on with Crawler #279</h2>
-        <p className="lede">
-          Six pilots and their Mechs, as printed in the quickstart. Ride with one: the crawler, its scrap bank and
-          everything bolted to your Mech persist between jobs.
+    <main className="setup-hangar">
+      <Hangar focused={focused} onHover={setHovered} onPick={stepIn} />
+
+      <header className="hangar-head">
+        <span className="brief-kicker">Crawler #279 &middot; Mech hangar</span>
+        <h1>Pick your Mech</h1>
+        <p className="hangar-hint">
+          {focused
+            ? 'Step in, or step back and look along the row again.'
+            : 'Move the pointer over a frame. Click one to step in close.'}
         </p>
-      </section>
+        {record && record.runs > 0 && (
+          <p className="hangar-record">
+            Record: best week {record.bestWeek} &middot; best haul {record.bestHaul} scrap &middot; {record.wins} jobs won
+            in {record.runs} {record.runs === 1 ? 'crew' : 'crews'}
+          </p>
+        )}
+      </header>
 
-      <div className="cards">
-        {PREGENS.map((p) => (
-          <button
-            key={p.id}
-            className={`card ${selected === p.id ? 'selected' : ''}`}
-            onClick={() => setSelected(p.id)}
-          >
-            <div className="card-top">
-              <span className="role">{p.role}</span>
-              <span className="card-art" aria-hidden="true">
-                <Walker3D variant={walkerVariantFor(p.mech.name)} size={40} />
-              </span>
-              <span className="tech">T{p.mech.tech}</span>
-            </div>
-            <div className="card-main">
-              <h3>{p.mech.name}</h3>
-              <p className="callsign">{p.callsign}</p>
-            </div>
-            <dl className="mini">
-              <div><dt>SP</dt><dd>{p.mech.maxSp}</dd></div>
-              <div><dt>EP</dt><dd>{p.mech.maxEp}</dd></div>
-              <div><dt>Heat</dt><dd>{p.mech.heatCap}</dd></div>
-              <div><dt>Cargo</dt><dd>{p.mech.cargo}</dd></div>
-            </dl>
-            <p className="chassis">{p.mech.chassisAbility.split(' \u2014 ')[0]}</p>
-          </button>
-        ))}
-      </div>
+      {!focused && (
+        <>
+          <p className="hangar-hover" aria-live="polite">
+            {under ? `${under.mech.name} · ${under.callsign}` : 'Six frames under the lamps.'}
+          </p>
+          {/* A plain list of names, so the hangar also works by keyboard and touch. */}
+          <nav className="hangar-names" aria-label="Mechs in the hangar">
+            {PREGENS.map((pregen) => (
+              <button key={pregen.id} className="hangar-name" onClick={() => stepIn(pregen.id)}>
+                {pregen.mech.name}
+              </button>
+            ))}
+          </nav>
+        </>
+      )}
 
-      <section className="briefing">
-        <div className="briefing-detail">
-          <h3>
-            {chosen.callsign} <span className="muted">/ {chosen.role}</span>
-          </h3>
-          <p className="quote">&ldquo;{chosen.pilot.motto}&rdquo;</p>
-          <div className="briefing-figure">
-            <Walker3D variant={walkerVariantFor(chosen.mech.name)} size={236} />
-          </div>
-          <div className="pilot-tags">
-            <span>{chosen.pilot.background}</span>
-            <span>Ideal: {chosen.pilot.ideal}</span>
-            <span>Flaw: {chosen.pilot.flaw}</span>
-          </div>
-          <ul className="weapons">
-            {chosen.mech.weapons.map((w) => (
-              <li key={w.id}>
-                <span className="dmg">
-                  <b>{w.damage}</b>
-                  <i>{w.damageType}</i>
+      {chosen && (
+        <section className="hangar-panel" aria-live="polite">
+          <span className="brief-kicker">
+            {chosen.role} &middot; Tech {chosen.mech.tech}
+          </span>
+          <h2>{chosen.mech.name}</h2>
+          <p className="hangar-callsign">
+            {chosen.callsign} &middot; &ldquo;{chosen.pilot.motto}&rdquo;
+          </p>
+          <dl className="hangar-stats">
+            <div>
+              <dt>Structure</dt>
+              <dd>{chosen.mech.maxSp}</dd>
+            </div>
+            <div>
+              <dt>Energy</dt>
+              <dd>{chosen.mech.maxEp}</dd>
+            </div>
+            <div>
+              <dt>Heat</dt>
+              <dd>{chosen.mech.heatCap}</dd>
+            </div>
+            <div>
+              <dt>Cargo</dt>
+              <dd>{chosen.mech.cargo}</dd>
+            </div>
+          </dl>
+          <ul className="hangar-weapons">
+            {chosen.mech.weapons.map((weapon) => (
+              <li key={weapon.id}>
+                <span>
+                  <GearIcon name={gearIcon(weapon.name)} size={13} /> {weapon.name}
                 </span>
-                <strong>
-                  <GearIcon name={gearIcon(w.name)} size={15} className="weapon-glyph" />
-                  {w.name}
-                </strong>
-                <span className="weapon-meta">
-                  {w.range}
-                  {w.heat ? ` \u00b7 +${w.heat} Heat` : ''}
-                  {w.ep ? ` \u00b7 ${w.ep} EP` : ''}
-                </span>
+                <em>
+                  {weapon.damage} {weapon.damageType} · {weapon.range}
+                  {weapon.heat ? ` · +${weapon.heat}H` : ''}
+                </em>
               </li>
             ))}
           </ul>
-        </div>
-
-        <div className="briefing-detail">
-          <div className="terms-strip">
-            {TERMS.map(([head, body]) => (
-              <div key={head}>
-                <em>{head}</em>
-                <span>{body}</span>
-              </div>
-            ))}
+          <p className="hangar-hint">{chosen.mech.chassisAbility}</p>
+          <div className="hangar-actions">
+            <button className="ghost" onClick={stepBack}>
+              Step back
+            </button>
+            <button className="primary" onClick={() => confirm(chosen.id)}>
+              Confirm
+            </button>
           </div>
-          <button className="primary big" onClick={() => onSignOn(selected)}>
-            Sign on
-          </button>
-        </div>
-      </section>
+        </section>
+      )}
     </main>
   );
 }

@@ -99,6 +99,16 @@ export const nextRandom = (seed: number): [value: number, seed: number] => {
   return [value, s];
 };
 
+/** FNV-1a string hash, so a name always lands on the same number. */
+export function hashText(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
 /** Rolls a d20 from a seed, returning the value and the next seed. */
 export const rollD20 = (seed: number): [number, number] => {
   const [value, next] = nextRandom(seed);

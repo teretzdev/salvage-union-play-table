@@ -7,6 +7,8 @@ let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let noise: AudioBuffer | null = null;
 let muted = false;
+/** The low bed under a fight: two detuned oscillators through a low-pass. */
+let bed: { a: OscillatorNode; b: OscillatorNode; filter: BiquadFilterNode; gain: GainNode } | null = null;
 
 const AudioCtor = (): typeof AudioContext | null => {
   if (typeof window === 'undefined') return null;
@@ -113,6 +115,83 @@ export const audio = {
   reboot: () => {
     tone({ type: 'triangle', from: 150, to: 320, seconds: 0.32, gain: 0.09 });
   },
+  /** A servo noticing the pointer: a short motor tick. */
+  servo: () => tone({ type: 'sawtooth', from: 170, to: 250, seconds: 0.1, gain: 0.045 }),
+  /** A frame waking up: rising whine, a clank, the reactor settling. */
+  powerUp: () => {
+    tone({ type: 'triangle', from: 70, to: 220, seconds: 0.55, gain: 0.11 });
+    burst({ seconds: 0.16, gain: 0.05, cutoff: 1100 });
+    tone({ type: 'square', from: 95, to: 58, seconds: 0.14, gain: 0.07, delay: 0.42 });
+  },
+  /** Committing to the run. */
+  confirm: () => {
+    tone({ type: 'sine', from: 320, to: 520, seconds: 0.2, gain: 0.09 });
+    tone({ type: 'sine', from: 480, to: 720, seconds: 0.24, gain: 0.06, delay: 0.11 });
+  },
   /** A control press. */
   click: () => tone({ type: 'triangle', from: 300, to: 240, seconds: 0.05, gain: 0.05 }),
+  /** A critical or the finishing hit: a sharp crack over a low thump. */
+  crit: () => {
+    tone({ type: 'sawtooth', from: 1240, to: 240, seconds: 0.16, gain: 0.15 });
+    tone({ type: 'sine', from: 94, to: 36, seconds: 0.32, gain: 0.28 });
+    burst({ seconds: 0.2, gain: 0.15, cutoff: 5200 });
+  },
+  /** Starts the low bed that follows the fight's heat. Safe to call twice. */
+  bedStart: () => {
+    if (muted) return;
+    resumeAudio();
+    if (!ctx || !master || bed) return;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.0001;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 170;
+    filter.Q.value = 1.1;
+    const a = ctx.createOscillator();
+    a.type = 'sine';
+    a.frequency.value = 52;
+    const b = ctx.createOscillator();
+    b.type = 'triangle';
+    b.frequency.value = 78.5;
+    a.connect(filter);
+    b.connect(filter);
+    filter.connect(gain).connect(master);
+    a.start();
+    b.start();
+    gain.gain.setTargetAtTime(0.045, ctx.currentTime, 0.4);
+    bed = { a, b, filter, gain };
+  },
+  /** 0 to 1: how hot the reactor is. The bed opens up and the second voice rises. */
+  bedHeat: (amount: number) => {
+    if (!ctx || !bed) return;
+    const t = Math.max(0, Math.min(1, amount));
+    const now = ctx.currentTime;
+    bed.filter.frequency.setTargetAtTime(170 + 360 * t, now, 0.25);
+    bed.gain.gain.setTargetAtTime(0.045 + 0.05 * t, now, 0.25);
+    bed.b.frequency.setTargetAtTime(78.5 + 14 * t, now, 0.3);
+  },
+  /** Drops the bed to near silence for the finishing beat, then brings it back. */
+  bedDuck: (ms: number) => {
+    if (!ctx || !bed) return;
+    const now = ctx.currentTime;
+    const back = now + Math.max(0.2, ms / 1000);
+    bed.gain.gain.cancelScheduledValues(now);
+    bed.gain.gain.setTargetAtTime(0.0001, now, 0.04);
+    bed.gain.gain.setTargetAtTime(0.06, back, 0.2);
+  },
+  /** Stops the bed when the fight is over or paused. */
+  bedStop: () => {
+    if (!ctx || !bed) return;
+    const { a, b, gain } = bed;
+    bed = null;
+    const now = ctx.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setTargetAtTime(0.0001, now, 0.05);
+    try {
+      a.stop(now + 0.4);
+      b.stop(now + 0.4);
+    } catch {
+      // already stopped
+    }
+  },
 };

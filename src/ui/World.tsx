@@ -6,6 +6,7 @@ import { createBay } from '../world/bay';
 import { createCrawlerRun, type CrawlerMech, type CrawlerView, type RoomState } from '../world/crawler';
 import { createTitle } from '../world/title';
 import type { WalkerVariant } from '../three/walkerModel';
+import type { MechSpec } from '../three/mechSpec';
 import type { Conditions } from '../world/conditions';
 import type { Field } from '../engine/terrain';
 import { DEFAULT_QUALITY, type Quality } from '../world/quality';
@@ -21,6 +22,8 @@ interface Props {
   target?: string | null;
   onPick?: (id: string | null) => void;
   shot?: { n: number; from: string; to: string } | null;
+  /** Battle only: a hit worth a camera move and slow motion. */
+  beat?: { n: number; id: string; kind: 'critical' | 'finish'; holdMs: number } | null;
   /** Crawler only: how much of the walking town to build. */
   quality?: Quality;
   /** Crawler only: outside the hull, or standing in a room. */
@@ -38,7 +41,8 @@ interface Props {
   onMech?: () => void;
   /** Crawler only: the first frames ran slow. */
   onSlow?: (fps: number) => void;
-  /** Bay and crawler: the frame's pattern, its damage, and its mounted gear. */
+  /** Bay and crawler: the frame's body, its damage, and its mounted gear. */
+  spec?: MechSpec;
   variant?: WalkerVariant;
   damaged?: boolean;
   gear?: string[];
@@ -52,6 +56,7 @@ export function World({
   target,
   onPick,
   shot,
+  beat,
   quality = DEFAULT_QUALITY,
   view = 'exterior',
   roomState,
@@ -61,6 +66,7 @@ export function World({
   onDoor,
   onMech,
   onSlow,
+  spec,
   variant,
   damaged,
   gear,
@@ -70,6 +76,7 @@ export function World({
     sync?: (u: BattleUnitView[]) => void;
     setTarget?: (id: string | null) => void;
     fire?: (a: string, b: string) => void;
+    beat?: (id: string, kind: 'critical' | 'finish', holdMs: number) => void;
     setView?: (v: CrawlerView) => void;
     setMech?: (m: CrawlerMech) => void;
     setRoomState?: (s: RoomState) => void;
@@ -83,8 +90,8 @@ export function World({
   const viewRef = useRef(view);
   viewRef.current = view;
   // Likewise the fit: what the run carries now, not what it carried at build.
-  const fitRef = useRef<CrawlerMech>({ variant, damaged, gear });
-  fitRef.current = { variant, damaged, gear };
+  const fitRef = useRef<CrawlerMech>({ spec, variant, damaged, gear });
+  fitRef.current = { spec, variant, damaged, gear };
   const gearKey = (gear ?? []).join('|');
   // The room dress and the click handlers change between renders; keep the
   // newest ones in refs so the scene is built once.
@@ -178,6 +185,10 @@ export function World({
   useEffect(() => {
     if (shot) api.current?.fire?.(shot.from, shot.to);
   }, [shot]);
+
+  useEffect(() => {
+    if (beat) api.current?.beat?.(beat.id, beat.kind, beat.holdMs);
+  }, [beat]);
 
   return <canvas ref={canvasRef} className={`world ${className}`.trim()} aria-hidden="true" />;
 }
