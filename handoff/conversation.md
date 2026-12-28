@@ -10,9 +10,9 @@
 ## How complete this log is
 
 - **Every user message (U01–U86) is verbatim**, with its UTC timestamp. Long messages (U73, U76, U84, U85, U86) are included in full.
-- **Assistant replies are the full, verbatim text of the assistant's final reply for each turn**, not condensed — for turns U02–U07, U10–U25, U28–U29, U31–U35, U37–U41 and U80–U85. That is 40 turns.
-- Turns **U01, U08, U09 and U27** had no assistant text reply: the turn ended with tool calls only (the user sent the next message before a reply).
-- **Verbatim replies for turns U26, U30, U36 and U42–U79 were not yet pulled from the history reader** when this pass stopped. Each such turn is marked `_(Verbatim reply not yet transcribed.)_`, and the condensed outcome of every turn is still kept in "Condensed outcomes" below. To finish those turns, use the chat history reader (`search_history`) with the turn's user ref from `handoff/_work/user-refs.txt`.
+- **Assistant replies are the full, verbatim text of the assistant's final reply for each turn**, not condensed — for 77 turns (U02–U07, U10–U25, U28–U35, U37–U58, U60–U70 and U72–U85). The reply to U86 is the closing message of this chat.
+- Turns **U01, U08, U09, U26, U27, U36, U59 and U71** had no assistant text reply: the turn ended with tool calls only (the user sent the next message before a reply). For U26 the result is in the reply to U28; for U36 the loopback note is in the reply to U37; for U59 the answers are in the reply to U60; for U71 the Mech work is in the reply to U72.
+- The condensed outcome of every turn is still kept in "Condensed outcomes" below.
 - Progress notes (the short "I will…" lines sent between tool calls) are not reproduced. Only the final reply per turn is.
 - Tool outputs are summarised in "Key tool results" with the concrete numbers, test counts, commits and verification facts that were observed.
 
@@ -82,6 +82,7 @@ The engine is identical in routes 1 and 2 — only the content data and the copy
 Two things worth knowing before we commit: this is the **2022 BETA v1.5** — the live game is 2.0 with errata, so some numbers will have moved; and the full core book is roughly thirty times this content, so the quickstart's slice is the right first build rather than a compromise I'd want to fix later.
 
 Nothing is built yet — no code, no scaffold. Say which route you want (or say "VTT" and I'll take route 1), and I'll start at phase 0: transcribing the tables and six pregens into typed data, then the engine with tests.
+
 ### U04 — 2026-12-03 09:08 UTC
 **User:**
 lets try 1
@@ -199,6 +200,7 @@ The whole table is now instruments instead of paragraphs. Engine untouched — a
 **Not checked:** the narrow (<700 px) layout, the Sheets drawer, actually crafting/mounting from the workshop, and the aftermath modal — those were only exercised earlier in the previous pass, not after this reskin. The preview panel is live on the dev server.
 
 If text density is still too high anywhere, the two heaviest remaining blocks are the workshop part descriptions (hover-only) and the crawler log.
+
 ### U08 — 2026-12-03 19:18 UTC
 **User:**
 need a lot more graphics
@@ -293,6 +295,7 @@ What's under it: `src/world/wasteland.ts` (shared sky/sun/mesas/dust rig), `batt
 Checks: `npx tsc --noEmit` clean, `npx vitest run` 44/44, `npx vite build` clean (838 kB bundle). I looked at all three screens in the browser at ~1000 px and watched a full fire resolve.
 
 Not verified: I fired and confirmed the roll, heat, log and target ring, but screenshots landed after the ~160 ms tracer had burned out, so the flash/sparks are code-verified, not eyeballed. Also only the Raider Sweep board was exercised; Long/Far bands were empty in it. The dev server is up in the right panel (port 3000) — advance/fall back a band to see the camera track your Mech, and reload to stay on your saved campaign.
+
 ### U14 — 2026-12-03 23:15 UTC
 **User:**
 we need fmv block with all the text as OVERLAY UI not solid bg. that makes no sense. no turn based. all rolls should occur wihtout pausing loop
@@ -394,6 +397,7 @@ Extracted the two untested pieces of the live loop into a pure module and covere
 Checks: `npx vitest run` 78/78 across 4 files, `npx tsc --noEmit` clean, `npx vite build` clean. I also played the stage once in the browser: firing cold shows the weapon greyed at ~0 % charge and refuses a second click 150 ms later, then returns to ready at ~1.5 s (the laser's 1,490 ms); a killing Tough Choice dropped the Buzzard and moved the crosshair to “Leaky” Mule B on its own.
 
 ![Stage](shots/pacing-stage.png)
+
 ### U18 — 2026-12-04 01:24 UTC
 **User:**
 Using the whole conversation as context, think up the most valuable follow-ups for this VTT now that real-time play and its engine tests are in place — including ideas nobody has raised yet, not just restating what was discussed — each with why it is worth doing, ranked by value, and don't start on any of them.
@@ -488,6 +492,7 @@ Engine side, `playback()` is a pure walk that returns a frame per event with the
 - Left the older engine atoms that the export scan flagged (`canPush`, `atHeatCap`, `checkStressCap`, …) alone: they predate this batch and form the rules library's surface.
 
 **Checks:** `tsc --noEmit` clean, `vitest run` 125/125 across 7 files, `vite build` clean (only the existing chunk-size warning), dev server on port 3000 answers 200 and transforms the new module. The right-side preview is open. I did not click the file picker → replay path in a browser, so the UI flow itself is unverified by eye; the playback logic and file parsing are what the tests cover.
+
 ### U21 — 2026-12-06 03:55 UTC
 **User:**
 howse this looking?
@@ -592,7 +597,7 @@ The change is not committed.
 **User:**
 i want full video bg with the ui overlaid only. not another panel. all one screen everywehre.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed. Ref not yet located; see Condensed outcomes for the outcome of this turn.)_
+**Assistant reply:** _(No text reply — the turn ended with tool calls only. The user sent U27 before a reply; the result was reported in the reply to U28.)_
 
 ### U27 — 2026-12-10 22:42 UTC
 **User:**
@@ -620,6 +625,7 @@ What I checked: `tsc` clean, 129 tests pass, `vite build` passes. I reloaded the
 What I could not check: frame rate. This VM has no graphics card and renders WebGL in software, so the hub runs at about 2 fps here. I did not see it run on a real GPU, so please tell me if it feels slow on your machine.
 
 The deck town is left off: it takes seconds to build and is barely visible at this distance.
+
 ### U29 — 2026-12-10 23:24 UTC
 **User:**
 we need a gap list for overall game
@@ -646,7 +652,22 @@ I did not change any game code for this.
 **User:**
 lets fix these
 
-**Assistant reply:** _(Verbatim reply not yet transcribed. Full final reply ref found: `53898F8D-F5DF-4018-B085-498FDC30AF59.122` (1588 chars). It fixed the P0 rules gaps — Pilot Abilities, mounted gear actions, weapon traits, the Stress table, persistent injuries — plus the crawler sheet and advancement.)_
+**Assistant reply:**
+I fixed the P0 rules gaps and the basic campaign gaps. [GAPS.md](GAPS.md) now shows what is done and what is still open.
+
+What changed:
+
+- **Pilot Abilities work in a fight.** Each one costs AP, has an effect, and is once per scene. AP comes back slowly. The rail has an AP gauge and an ability row.
+- **Mounted gear works in a fight.** Repair, shield, scan, hack, targeter, chaff, evasion, flare, damage boost, Stress relief and self-destruct.
+- **Weapon traits now change a shot.** Guided, Area Effect, Overheat, Jamming, Unwieldy, Targeter, Deadly, Anti-Organic, Vulnerable, Snipe, auto-hit, chaff and evasion.
+- **The Stress table runs.** A Stress Check can freeze the Pilot, force a fall back, cost AP or grant an extra action.
+- **Injuries persist.** Minor and Major Injuries cut Stress Cap or Max HP and cost Medbay weeks.
+- **The crawler has a sheet.** Tech Level, crew, XP and Pilot AP are in Downtime. You can raise the Tech Level with scrap, and the workshop only builds gear at or below that level.
+- **Advancement exists.** Every 6 XP gives +1 Pilot AP.
+
+What I checked: `tsc` clean, 140 tests pass (11 new for abilities, gear, traits and Stress), and `vite build` passes. In the browser I deployed a job, rolled out, used "Let's Make a Deal": AP went from 10 to 8, the feed showed the result, and the button locked. I saw the crawler sheet in Downtime and the new ability row in the rail.
+
+Still open, in order: pilot actions on foot, cover and terrain, travel and mission chains, custom Pilot and Mech creation, multiplayer and GM tools, then accessibility and performance.
 
 ### U31 — 2026-12-10 23:46 UTC
 **User:**
@@ -755,11 +776,12 @@ What that build needs: a director module (event → shot list), a cinematic came
 One limit: this VM renders with software WebGL at about 2 fps. A full FMV render here would take hours. A short 20-second test scene is realistic; a two-minute film is not.
 
 Want me to build the director and one 20-second test scene, so you can see the look?
+
 ### U36 — 2026-12-11 02:47 UTC
 **User:**
 all those cmds have to virtual loopback if needed
 
-**Assistant reply:** _(Verbatim reply not yet transcribed; this turn appears to have no separate final text reply in the history index — its topic (AudioContext → MediaStreamDestination as the virtual loopback) is covered in the replies to U35 and U37.)_
+**Assistant reply:** _(No text reply — the turn ended with tool calls only. The user sent U37 before a reply; the loopback note is in the reply to U37.)_
 
 ### U37 — 2026-12-11 02:48 UTC
 **User:**
@@ -894,103 +916,456 @@ I did not push. Say the word and I push this branch to `union-walker`. If you wa
 **User:**
 Push this branch to the union-walker remote as its own branch, not main, so the checkpoint is on GitHub without mixing the two projects.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed. Full record of the push is in Key tool results: branch `salvage-union-play-table`, commit `238d954`; the raw reply is ref `ED0F6421-41EE-4894-A377-CE2153EB24AD.9`.)_
+**Assistant reply:**
+Pushed. The branch is on GitHub as its own branch, and `main` did not change.
+
+- Branch: `salvage-union-play-table`
+- Commit: `238d954` (the same as this folder's HEAD)
+- `main` stays at `4319d89`
+- Your local branch now tracks `origin/salvage-union-play-table`
+
+I checked the remote branch list after the push: `main` and `salvage-union-play-table` are the only branches, and the new one is not `main`.
+
+Look at it here: https://github.com/teretzdev/union-walker/tree/salvage-union-play-table
+
+A pull request is not made. GitHub offers one at https://github.com/teretzdev/union-walker/pull/new/salvage-union-play-table, but do not open it if you want to keep the two projects apart. The branch is the checkpoint either way.
 
 ### U43 — 2026-12-12 03:38 UTC
 **User:**
 i wnat top combinge it all togetehr into a game
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+The two projects are now one game. The walker repo's rooms are inside the play table's crawler, and each room opens its part of the campaign.
+
+What I added:
+- A walk bar in the hub: **Outside, Bridge, Cantina, Mech bay**. It moves the camera inside the crawler.
+- Each room is a real 3D place from the walker repo: the holomap table on the bridge, the mess counter in the cantina, the mech stalls in the bay.
+- Each room opens its module: the bridge opens the sites, the cantina opens downtime, the mech bay opens the Mech fit-out.
+- Drag to look around while you stand in a room. The bridge screens animate.
+- Rooms are built the first time you enter them, so the hub still loads as fast as before. Only the room you stand in is drawn.
+
+![Bridge](shots/hub-bridge3.png)
+![Cantina](shots/hub-cantina.png)
+![Mech bay](shots/hub-mechbay.png)
+
+What I checked: I opened the hub in the browser and went into all three rooms, then went back outside. The bridge, cantina and mech bay all render, and the outside shot is unchanged. `npx tsc --noEmit` is clean, 158 tests pass, and `npm run build` passes.
+
+What is still not one piece: a fight is a full screen of its own. You take a job from the crawler, the fight fills the screen, and you come back to the crawler. That is one app now, but the fight does not happen inside the bridge or the bay.
+
+I committed this as `737b846` and pushed it to `salvage-union-play-table`. `main` is unchanged at `4319d89`.
+
+Should I put the fight screen on the bridge holomap next, so a battle shows on the table where you stand?
 
 ### U44 — 2026-12-12 19:29 UTC
 **User:**
 The mech bay room shows generic stalls. Make it show my own Mech with the gear I have mounted, so the room matches the run.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Your Mech now stands in the mech bay room, with the gear from the run bolted on.
+
+**What changed**
+- A new `src/three/walkerGear.ts` gives every mounted System and Module a part on the frame: barrels sized by damage, missile pods, coils on a laser, lamps, dishes, a rigging arm, cargo racks, leg armour. When the hardpoints run out, parts stack aft.
+- The bay room puts your frame in the starboard stall and drops the covered reserve that used to stand there. A work light lights it. The room camera now looks from the port aisle at your stall.
+- The hub sends the mounted names, pattern and damage from the run. Pull or mount a part in the bay popup, and the Mech in the room is rebuilt with the new fit.
+- The bay popup's own 3D view uses the same gear, and no longer has the dust cover in front of the walker.
+- The room note lists the fit: "Mounted: …".
+- The bay room note adds a Monospace fit line. Commit `0bb1066`, pushed to `salvage-union-play-table` (`main` untouched).
+
+**Checked**
+- `npx tsc --noEmit` clean, `npx vitest run` 158 pass, `npm run build` passes.
+- In the browser as the Atlas: entered the mech bay, saw the walker with the laser barrel, shoulder gear and leg plates. Pulled Locomotion System in the bay popup, closed it, and the room's fit line dropped it and the frame rebuilt. No new console errors, only the usual WebGL warnings and the old favicon 404.
+
+![Mech bay with your fit](shots/hub-mechbay-final.png)
+
+The framing is my call: the Mech sits right of centre so the room note does not cover it. Drag in the room to look from another angle. Tell me if you want the camera closer.
 
 ### U45 — 2026-12-13 00:52 UTC
 **User:**
 The Mech in the mech bay room still crowds the right edge of the frame and sits partly under the room note. Pull the room camera back and centre your Mech so the whole frame and its mounted gear are clear on a wide screen and a tall one.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+The bay shot now stands further back and looks straight at your Mech.
+
+What changed:
+- The room camera in [crawler.ts](src/world/crawler.ts) stands at the aft port corner and aims at the top of the starboard stall. The lens is 68°. A helper (`aimed`) works out the yaw and pitch from the eye to that point, so the Mech sits in the middle of the frame.
+- The bay hides the walking town. That model is the whole hull at hub scale, so a small copy of it stood inside the room. It blocked the new, further-back view. The bridge and cantina keep it, because you see it through their glass.
+- In [styles.css](src/styles.css) the room note is narrower (520px), and on screens under 720px it drops the prose and keeps the heading, your fit and the button. The walk buttons now sit just over the dock, so a tall window keeps a clear strip for the room.
+- On a tall window the frame lifts a little (`lift: -0.09`) to stand in that strip.
+
+Checks: `npx tsc --noEmit` clean, `npx vitest run` 158 pass, `npm run build` passes. I looked at the room at 1400×760, 952×928 and 900×1200: the whole Mech and its mounted gear are in frame and clear of the note. The stripped scout in the next stall still shows at the right edge on a wide window — it is room dressing, not your frame.
+
+![wide](shots/hub-mechbay-wide2.png)
+![square](shots/hub-mechbay-final2.png)
+![tall](shots/hub-mechbay-tall2.png)
+
+Not clear yet on a phone in portrait (560×940): the vitals card, the walk bar and the dock leave only a narrow strip, so they still cut across your Mech ([phone shot](shots/hub-mechbay-phone2.png)). Say if you want the phone HUD made lighter to open that strip up.
+
+Commit `76013b0` is pushed to `salvage-union-play-table`, working tree clean.
 
 ### U46 — 2026-12-13 06:10 UTC
 **User:**
 Think up the most valuable next steps for the crawler hub and its rooms, including ideas nobody has raised yet, and rank them by value. Do not start on any of them.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed. The ranked list started with putting the campaign state into the rooms — ref `B9617479-5662-463F-9A4F-66C7A879BC85.9`, 3046 chars.)_
+**Assistant reply:**
+Here is my ranked list. I did not start on any of these.
+
+## Do first (small, high value)
+
+**1. Put the campaign state into the rooms, not just the panels.**
+The cantina should look empty when upkeep is due and busy when it is paid. The bridge holomap should show a pin for each site you have standing with. The bay floor should show a scrap heap the size of your bank.
+Why: you asked for one screen with the game in it. Right now the 3D scene is scenery and the game is in popups. This makes the room tell you the state. The props already exist in the repo, so the cost is low.
+
+**2. Fix the white rectangle on the hull.**
+`textures.decal` and `materials.decal` are both `null`, so the bow decal plane draws as a plain white card.
+Why: it is a visible defect in every outside shot, and the fix is small.
+
+**3. Pick the display setting automatically.**
+Time the first few frames and step the setting down (Ultra-low / Low / High / GPU) when they are slow, with a small "Display set to Low" note.
+Why: a new player's first minute is currently 1–2 frames a second on a weak machine. They will think the game is broken before they see a room.
+
+## Do next (medium)
+
+**4. Fight where you stand, on the bridge holomap.**
+Deploy from the bridge and run the action scene on the holomap table, with the hull glass behind it. No full-screen swap.
+Why: it is the clearest way to make "combine it all" true. It also finishes the idea you already liked.
+
+**5. Come home damaged.**
+Return from a fight to the room you left from. The Mech in the bay shows the damage variant with smoke and hanging plate. The fight posts a note on the cantina counter.
+Why: the damage variant already exists. This closes the loop between the fight screen and the hub, which is the weakest seam in the game now.
+
+**6. Walk between rooms instead of teleporting.**
+Click the hatch or the corridor in the room, and the camera walks you through it to the next room. Keep the walk buttons as a shortcut.
+Why: the hull then reads as one place, not three slides.
+
+**7. Fit gear in the bay itself.**
+Click the frame or the gantry to open the fitting list in place, and watch the new System appear on the Mech as you pick it.
+Why: the bay popup is the one module that already has a 3D hero. Making the room the editor is the strongest single upgrade for that room.
+
+## Later (larger, or lower value now)
+
+**8. Weather and time of day outside.** Dust storms, night with the hull floodlights on. This also gives the Floodlight and Scanner gear something to act on.
+**9. Whole-hub keyboard control.** Number keys for the rooms, arrows to look, Escape to close a popup. Cheap, and it is the main accessibility gap.
+**10. Watch a saved replay on the holomap.** Pairs with item 4, so the same scene does two jobs.
+
+My pick if you want one thing: **1**. It is the cheapest way to make the hub feel like the game and not a menu behind a picture.
+
+Two older offers still open, and lower value than the list above: painted sign and wall textures in place of the flat panels, and the push to `main`.
+
 ### U47 — 2026-12-13 06:15 UTC
 **User:**
 lets do 1 2 3 4 5 6 7 9
   do two older offers also then push
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+All eight items and the painted textures are in, and the branch is pushed. `main` is not pushed: it has newer walker commits that a plain push would replace.
+
+**What changed**
+1. The rooms show the week. The bridge holomap has a pin for each face who knows you. The cantina is lit and busy when upkeep is paid, and cold with stacked trays when it is due. The bay floor holds your scrap bank in crates.
+2. The bow decal is painted again, so the white rectangle is gone.
+3. A first visit that draws slowly steps the display down by itself and says so.
+4. A job taken from the bridge runs on the holomap, with the bridge around the HUD.
+5. You come home to the room you left. The result is written at the top, the damage shows on the frame, and the cantina counter carries the last log line.
+6. Each room has a painted hatch with the next room's name. Click it and the camera walks you there.
+7. Click the frame in the bay and the fitting list opens beside it, so the room stays in view.
+8. Keys 1–4 walk between rooms, the arrow keys turn the head, Escape closes a panel.
+9. The hull and the rooms use the imported crawler's painted plates, signs and decal again.
+
+**Checks**
+`npx tsc --noEmit` clean, `npx vitest run` 158 pass, `npm run build` passes. I looked at each screen in the browser: the painted hull, the bay with the hatch and the scrap heap, the bridge pins, the fed and cold cantina, the docked fitting panel, the holomap fight, and the return to the bridge with the note. The display step fired on this slow machine and saved "Low".
+
+![Painted hull and bow decal](shots/hub-textures.png)
+![The job on the bridge holomap](shots/hub-bridge-fight-live.png)
+![Home on the bridge, with the result](shots/hub-home-note.png)
+![Fitting the frame from the bay](shots/hub-bay-docked.png)
+![Scrap bank and the hatch in the bay](shots/hub-bay-scrap.png)
+
+**Not done**
+`main` has 10 newer commits of its own (cranes, belly hatch, legs, phone controls). Pushing this work there would replace them, so I left `main` alone. The checkpoint is on `salvage-union-play-table` at `be19aca`. Say the word and I will merge `main` into this branch and push the merge, so both sets of work stay.
 
 ### U48 — 2026-12-13 06:57 UTC
 **User:**
 number 8 is important. weather and time of day outisde. Dust storms, night w hull floodlightso on,gives floodlight n scanner gear something to act on
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Weather and time of day are in, pushed as `6699efe` on `salvage-union-play-table`.
+
+**How it works**
+- The week sets the sky: week 1 is dusk, week 2 is night, week 3 is day, and every fourth week a dust storm comes across. The hub, the rooms and the fight all use the same sky.
+- **Night:** the sun goes, the sky turns dark, and the hull switches its own floodlights on. The bow and flank floods lay light on the ground, a warm lamp lights the deck, and the frame walking alongside carries a work lamp.
+- **Dust storm:** the horizon closes in, the dust thickens, and a veil drifts across the screen. The crawler facts read "Dusk · dust storm".
+- **On the field:** night and dust cost 2 on every shot. The HUD shows "DUST · −2 TO HIT" and the brief explains it.
+- **Floodlights** (mounted System) light the range: the chip changes to "FLOODLIGHTS · FIELD LIT" and the shots keep their full roll.
+- **Scanner** (Survey Scanner, Damage Assessor): a scan reads through the dust, so the cost is gone for the rest of the scene. I did not use a Scanner in the browser; only the new tests cover that path.
+
+**Checks**
+`npx tsc --noEmit` clean, `npx vitest run` 163 pass (5 new), `npm run build` passes. I looked at a night hull, a dust storm, a dust fight with the −2 chip, and a floodlit dust fight with the lit chip.
+
+![Night, hull floods on](shots/hub-night.png)
+![Dust storm across the hub](shots/hub-dust.png)
+![Dust fight: 2 lost to the dark](shots/fight-dust.png)
+![Floodlights lit: no shot lost](shots/fight-dust-floodlit.png)
+
+`main` is still untouched: it holds the walker's own newer work, and a plain push would replace it. Say the word and I will merge and push it.
 
 ### U49 — 2026-12-13 07:16 UTC
 **User:**
 merge our work
 
-**Assistant reply:** _(Verbatim reply not yet transcribed. Full final reply ref: `7E1C3466-0DD1-4676-9B89-0503C4136922.57` (1167 chars) — both branches merged to `2cecca3`; the two histories had no common parent, so they were merged with the unrelated-histories flag.)_
+**Assistant reply:**
+The two projects are one repo now. Both `main` and `salvage-union-play-table` are at `2cecca3`.
+
+**What happened**
+- The two histories had no common parent, so I merged them with the unrelated-histories flag. Only `.gitignore` and `index.html` clashed.
+- The game keeps the root `index.html`. The walker site keeps its own page at `vendor/walker-src/index.html`, and now reads three.js from the `vendor/three` folder that `main` brought.
+- `main` had moved twice while I worked (cheap interiors, the headset entry out). A second commit merge brought those in with no clash, and the walker page picked up the newer build.
+- `README.md` and `union-walker.zip` came across from `main`. I dropped the duplicate `src/*.js` copies that the merge would have put beside the game code; the same files live in `vendor/walker-src/src`, and they are newer there.
+
+**Checks**
+`npx tsc --noEmit` clean, `npx vitest run` 163 pass, `npm run build` passes. The game answers 200 at `/`. The walker page answers 200 and renders in the browser: the hull, the room markers, the view buttons. The screenshot is below.
+
+![The walker site, served from the merged repo](shots/walker-site.png)
 
 ### U50 — 2026-12-13 22:58 UTC
 **User:**
 Look at the whole game as it stands now, including the weather and night work, and rank the most valuable next steps with why each is worth doing. Do not start on any of them.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed. Full final reply ref: `A370C73B-391E-4F78-9AE3-51F3158D9744.9` (3320 chars) — top item was terrain: cover, line of sight and hazards.)_
+**Assistant reply:**
+I read `GAPS.md` and the code (`engine/`, `world/`, `ui/`). I started no work. Here is the order I would take, most valuable first.
+
+**1. Give the field terrain: cover, line of sight, hazards.**
+The fight is the main act, and today the ground is empty. Range bands, weapon range letters, the new dark and the floodlights all stay shallow when there is nothing between you and the target. Cover makes position a choice, and makes light matter: a rock in your floodlight is not cover, a rock outside it is. Size: large. This is the one change that lifts the feel of every other rule.
+
+**2. Make jobs chain: consequences, deadlines, standing that bites.**
+There are four encounters. The board reshuffles titles, but the fights repeat, and the patrons that remember you change nothing yet. A short chain per patron (a debt, a rival, a promised delivery) turns a week of jobs into a story. Size: medium.
+
+**3. Let the crawler travel.**
+The hull is the game's hero and it never moves. Eight sites exist as text only. A map, a journey between sites with a week of travel, and sites that change as you clear them give the hub a reason to have a horizon. It joins items 1 and 2: the place you drive to is the field you fight on. Size: medium to large.
+
+**4. Make salvaging an action, not a payout.**
+It is called *Salvage* Union. Wrecks pay half value on their own, so the best beat of the game (walking the wreck, rolling for it, finding a bent gun) is missing. A Salvaging roll, the Nuts and Bolts table, damaged gear and cargo limits turn scrap into a decision. Size: medium, and it needs little new art.
+
+**5. Teach the first fight.**
+The loop is real time and rolls run themselves, which is unusual. A new player does not know what to press, why a shot missed, or that night costs 2. One guided first scene, with a line on what each button does, plus quiet hints when a shot is lost to the dark, would remove most of the early confusion. Size: small to medium. Good value per hour.
+
+**6. Let the player make their Pilot and pick a chassis.**
+Six pregens, no background, ideal, flaw or keepsake choice, no real advancement pick. Creation is cheap replay value: it makes a second campaign feel different without new content. Size: small to medium.
+
+**7. Show in play what gear does here, not what the book says.**
+The sheets list gear, and the fight uses a subset. A one-line "what this build does with it" per item, and a lookup while playing, removes the guesswork. Size: small.
+
+**8. End the run with a summary.**
+The fight replay recorder already exists. A campaign recap (weeks, jobs, wrecks, standing, who remembers you) gives the loop a shape and is cheap. It also makes a good screenshot for a stranger. Size: small.
+
+**Below these:** custom difficulty and encounter scaling; audio music; save slots and export polish; the table features (a second seat, GM tools). The last group is large and serves a different product, so it should wait until the solo loop is deep. Performance and keyboard-only play come last; the hub runs at about 2 fps only in software WebGL, so real machines are fine.
+
+One note on the design: I kept action economy and turn order out of this list on purpose. You asked for no turns and no pauses in the loop, and the darkness work follows that. Restoring initiative would fight your own brief.
 
 ### U51 — 2026-12-13 23:06 UTC
 **User:**
 these are all great
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Cover, line of sight and hazards are in, on both `main` and `salvage-union-play-table` at `c4ba423`.
+
+**What the field does now**
+- Every job lays out a ground from its seed: wrecks, walls, rocks and earth crests stand in the range bands. The far side holds cover for the opposition, the near side holds what the crew can use.
+- A target behind cover costs the shot 1 or 2. A crest or rock is 1; a wall or wreck is 2. Area Effect and Snipe weapons go over the top.
+- Cover works both ways: your own cover takes the same points off incoming fire.
+- Fire and collapsing ground take 2 SP and 1 SP from whoever stands in the band, every 4 seconds, for both sides. Move a band and it stops.
+- The HUD names it: `COVER · −1 TO HIT`, `TARGET IN COVER · −1`, `BURNING GROUND`. The action brief names the ground in your band. The feed reports each shot lost to cover and each burn.
+- The battlefield draws the same pieces the rules read, so the wall that eats your shot is the wall in front of you.
+
+**Checks**
+`npx tsc --noEmit` clean, `npx vitest run` 173 pass (10 new in `src/engine/terrain.test.ts`), `npm run build` passes. I deployed a job in the browser and saw the wall, the rocks, the fire glow and the unstable ground, the two chips, and the feed lines "Cover (the crest): 1 off the incoming shot" and "Burning ground takes 2 SP from…". I did not try every cover kind or the Area Effect bypass by hand; the tests cover them.
+
+![A job fought with cover and fire on the field](shots/field-cover.png)
 
 ### U52 — 2026-12-14 02:42 UTC
 **User:**
 use this as new destination: branch on GitHub: https://github.com/teretzdev/dungeon-town/tree/freebuff/aaf759821fc893c1cc62798d
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Moved the work to the new branch and pushed it.
+
+**What changed**
+- Merged the `dungeon-town` history into the game history (two unrelated histories), so one branch now holds both.
+- The game keeps the root `index.html`, `package.json`, `src/` and the lockfile.
+- The Riverwatch scene moved to `vendor/riverwatch/` (`index.html`, `export.html`, `src/`, `test/`, its own `package.json`). I changed its asset links to relative paths so it still loads from that folder. Run `npm install` inside it to view it.
+- The Blender scripts, `assets/LeePerrySmith.glb` and the `files/` renders and gallery did not move, because they did not clash.
+- Merged `.gitignore` and rewrote `README.md` for the new layout and the new source of truth.
+- `vite.config.ts`: the test runner now skips `vendor/**`, so the imported `node:test` file is not picked up.
+
+**Pushed**
+- `2ff418d` on `teretzdev/dungeon-town`, branch `freebuff/aaf759821fc893c1cc62798d` (fast-forward from `fe5a152`).
+- `main` in that repo is unchanged at `d953613`.
+- `origin` still points at `union-walker`; I did not push there this turn.
+- Commits: `56301ae` brings the project in, `2ff418d` parks the scene under `vendor`.
+
+**Checked**
+- `npx tsc --noEmit` clean, `npx vitest run` 173 tests in 12 files pass, `npm run build` passes.
+- Dev server starts and answers 200 on `localhost:3000`.
+
+**Not checked**
+- I could not look at the game. The new preview host answers 403 "This preview is private" to the cloud browser, so no screenshot. The panel is open on that URL — please look at it and say if the hub shows.
 
 ### U53 — 2026-12-14 02:49 UTC
 **User:**
 Open the game from the branch root and the Riverwatch scene in vendor/riverwatch, confirm both still load after the move, and fix whatever broke.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Both pages load. Nothing broke, so I changed no code this turn.
+
+The Cloud browser answered 403 on this VM's preview link, so I built a browser inside the VM instead: I fetched the missing Ubuntu libraries and fonts into `/tmp` with no root, and ran headless Chromium (Playwright) against the dev server.
+
+**Game from the branch root** (`/`)
+- Rendered the sign-on screen: "Sign on with Crawler #279", the six pilots, the selected Commodore sheet, the orange "Sign on" button, and the 3D crawler behind.
+- WebGL context created, React mounted, no console errors. One harmless `texImage3D` warning.
+
+![Game at the branch root](shots/game-root.png)
+
+**Riverwatch scene** (`/vendor/riverwatch/index.html`)
+- Rendered the junkyard stronghold: "1,704 bales · 409 m of wall · 5 gates", the 3D / WALL / PLAN buttons, orbit hint.
+- WebGL context created, no errors. One warning: `THREE.Clock` is deprecated.
+
+![Riverwatch scene under vendor](shots/riverwatch-vendor.png)
+
+**What I checked for breakage**
+- All module requests on both pages return 200, and `three` resolves for the moved scene.
+- `vendor/riverwatch/index.html` and `export.html` use relative links, so they work from the new folder.
+- `test/mapWall.test.js` still finds `../src/mapWall.js` in its new place.
+- The `files/` gallery and `files/level-3d.html` viewer do not point at the old root paths; the viewer loads three from a CDN.
+- `tsc --noEmit`, 173 tests and `npm run build` still pass; the working tree is clean at `2ff418d`, which is what the GitHub branch has.
+
+**One limit, not a break:** `npm run build` only builds the game. The `files/` gallery and the model viewer are plain static pages, so they need the dev server (or a static host of the folder) to be seen. Tell me if you want the build to include them.
+
+The two images are in `shots/`, which is gitignored, so they are not on the branch.
 
 ### U54 — 2026-12-14 03:19 UTC
 **User:**
 The production build only ships the game, so the files/ gallery and files/level-3d.html viewer are missing from a build. Make the build include them too, and confirm they open. we alsso need to make sure all views are full lvideo like before. these panes wont cut it.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Build and views are done. All checks pass.
+
+**Build now ships the gallery**
+
+`vite.config.ts` copies `files/` into `dist/files/` after the bundle. The pages keep their relative links, so they work at any host.
+
+Checked on the built site (`vite preview`):
+- `dist/files/` has 55 files: both HTML pages, the .glb models, the .blend files and the images.
+- Gallery: 15 images, none broken, links intact.
+- Viewer: canvas runs, 2575 meshes, both animation mixers play, three model buttons switch the scene, no console errors.
+- Every gallery request returns 200.
+
+![gallery](shots/files-index.png)
+![3D viewer](shots/files-level-3d.png)
+
+**Full-screen views, no panes**
+
+- The bridge fight no longer runs in a holomap box. The fight stage fills the window in every case (`fightRoom` and `.stage.inset` removed).
+- The Mech bay sheet no longer holds its own small 3D viewport. Opening the bay walks you into the bay room, and the sheet sits at the side over the live scene, so the frame you fit stays in view.
+- Module sheets are now full-height panels at the right edge with a soft scrim. The scene stays visible next to them instead of being hidden behind a blurred backdrop.
+
+Checked with a headless browser against the build: the hub, the bay sheet and the job board show the 3D scene at 1440×900 with the sheet over it, and the fight stage measures the full window with no `inset` class. No page errors.
+
+![hub](shots/game-hub.png)
+![fight](shots/game-fight.png)
+
+**Checks:** `tsc --noEmit` clean, 173 tests pass, `npm run build` passes.
+
+I did not view the workshop, sites, log or files sheets, and I did not open the gallery from a phone-sized window. Changes are in the worktree, not committed.
 
 ### U55 — 2026-12-14 05:01 UTC
 **User:**
 Commit all uncommitted work and push it to the branch on GitHub, then give me the link.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+The work is committed and pushed. The branch is clean.
+
+**Commit:** `d1e4fcf` — "Ship the gallery with the build and keep every view full screen." It holds 8 changed files.
+
+**Push:** `dungeon-town` branch `freebuff/aaf759821fc893c1cc62798d` went from `2ff418d` to `d1e4fcf`.
+
+Link: https://github.com/teretzdev/dungeon-town/tree/freebuff/aaf759821fc893c1cc62798d
+
+Commit link: https://github.com/teretzdev/dungeon-town/commit/d1e4fcf
+
+I did not run the build or tests again for this step, because the code did not change. The earlier checks passed: `npx tsc --noEmit`, `npx vitest run` (173/173) and `npm run build`.
 
 ### U56 — 2026-12-14 05:04 UTC
 **User:**
 when i goto the published site, its the hacked site movie
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+The game was never on a published site. The URL you opened is a different project: a demo film page called "hacked-site-film-transfer". I left it alone.
+
+I made a new site and published it:
+
+- Game: https://salvage-union-g5m0ei.freebuff.site
+- Gallery: https://salvage-union-g5m0ei.freebuff.site/files/
+- 3D viewer: https://salvage-union-g5m0ei.freebuff.site/files/level-3d
+
+I opened it in the Browser panel.
+
+What I checked on the live URL: the page shows "Salvage Union — Play Table" with one full screen canvas. I picked the Atlas pilot and signed on. The hub came up with 4 jobs, "Commodore in the Atlas", and the nav buttons (Outside, Bridge, Cantina, Mech Bay, Deploy). The gallery loaded 24 of 24 images. The viewer drew 2575 meshes and its two animations, and the loading bar cleared. The console had no errors.
+
+Notes:
+- The hub showed "Display set to Low" because my test browser draws with the CPU, not a video card. Your browser should pick a higher setting.
+- I added a small `deploy/` folder (`worker.js` and `manifest.json`) to send the build to the site. It is not committed yet. Say the word and I will commit and push it with the rest.
 
 ### U57 — 2026-12-14 05:47 UTC
 **User:**
 On the published site, start a job from the hub and play one fight to the end, then tell me anything that breaks on the live build. I want to know the game works there, not only the hub.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+I played fights on the live site. They work. Here is what I saw.
+
+**Live run 1 (Commodore, HAULER):** pick pilot → Sign on → Deploy → Take the job ("Raider Sweep") → brief card → Roll out. The fight ran on its own clock, both foes went down, and the "Job done" card showed 2 + 4 scrap from the wrecks and 3 from the patron. I clicked Return to the crawler: the hub showed Week 2, 9 scrap, Structure 26/30, and the save in localStorage. Total fight time: 38 s.
+
+**Live run 2 (Socrates, SOLDIER):** won again. At the end I clicked Save fight log: the download `salvage-union-toll-road-2399488990.json` (6.4 kB, 16 events) saved, and the card said "Replay saved · seed …".
+
+![Mid-fight on the live build](shots/livefight-live.png)
+![Fight end card](shots/livefight-end.png)
+![Back at the crawler](shots/livefight-hub-back.png)
+
+**What is wrong on the live build:** only one thing, and it does not stop play. The console shows:
+
+`THREE.WebGLShadowMap: PCFSoftShadowMap has been removed. Using PCFShadowMap instead.`
+
+The line is `src/world/wasteland.ts:21` (`renderer.shadowMap.type = THREE.PCFSoftShadowMap`). three is 0.186, and that shadow type is gone in it, so shadows draw with the harder PCF type. No errors, no HTTP failures, no page errors.
+
+**Side note:** the game itself put "Display set to Low" on the hub, because my headless browser has a software renderer.
+
+**What I did not check:** sound, phone sizes, a second job after the first, and how it looks on a real graphics card.
+
+Do you want me to change that one line to `THREE.PCFShadowMap` and redeploy?
 
 ### U58 — 2026-12-14 06:12 UTC
 **User:**
 there is a lot wrong with the game. the fight sequences are boring without an real intro or outro or any variety. we should have multiple intros and outros to pick form and that shape the events that occur for gameplay. also, i couldnt fix my mecha. if the btn exists, i didnt see it. i also think depending on the view, a lot of ui should be invisible. only the obvious choices you can make should be seen.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+I made the three changes and checked them in a real browser on a local build.
+
+**1. Intros and outros.** Each job now has three intros on the brief card and three outros on the result card. They change the game, not only the text:
+
+- *Scout the ground*: the opposition starts one band further out, and you get +1 to every shot.
+- *Walk into it*: they start one band closer and open fire almost at once.
+- *Roll in quiet*: no change.
+
+Outros change the payout: *Hold the field* pays 9 scrap on the job I played, *Strip it bare* paid 14 scrap but added 1 Stress and cost one step with the patron, *Hand the site over* pays half and settles the crew.
+
+![Brief card with the intro choice](shots/local-brief-ambush.png)
+![Result card with the outro choice](shots/local-result-strip.png)
+
+**2. Repair.** You could not find it because it lived only inside Downtime. Now the Mech Bay sheet shows a Repair block at the top ("Weld 2 SP" / "Restore all 8 SP" with the scrap price), and the hub dock changes to *Repair 22/30 SP* when the frame is damaged. I clicked Restore all and it went to 30/30 and took the scrap.
+
+![Repair on the hub dock](shots/local-hub-repair.png)
+![Repair inside the Mech Bay sheet](shots/local-bay-repair.png)
+
+**3. Less UI.** In a room, the dock shows only Deploy; the room's own action is on its card. While any sheet is open, the dock and room buttons hide. In a fight, the feed is hidden until you press Feed, so the weapons and the move buttons are the only obvious choices.
+
+Checks: `tsc` clean, 184 tests pass (11 new for intros, outros and repair), build green, and the playthrough above ran on `vite preview` with no console errors. The changes are not committed and not on the live site yet.
 
 ### U59 — 2026-12-14 06:45 UTC
 **User:**
@@ -1004,85 +1379,353 @@ No commit
 
 Continue using these answers.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:** _(No text reply — the turn ended with tool calls only. The user sent U60 before a reply; the answers were carried into the reply to U60.)_
 
 ### U60 — 2026-12-14 06:46 UTC
 **User:**
 this is teh salvgae-iunion project not modular town whatveer
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+You are right. This workspace is the Salvage Union play table: `package.json` is `salvage-union-play-table`, and the README is "Salvage Union — play table". "dungeon-town" is only the name of the git repo that holds it. I will not call it a town again.
+
+Nothing was committed and nothing was deployed. The intros, outros, repair and UI work is still only in this folder, as you asked.
+
+Your next request was about variety and travel:
+- about 20 times more intros, outros, enemies and events
+- travel with a real-time timer, then start the mission when the crawler arrives
+- all of it in full-screen moving scenes
+
+Do you want me to start on that now?
 
 ### U61 — 2026-12-14 06:47 UTC
 **User:**
 Start the bigger variety pass: many more intros, outros, enemies and events, each with a clear effect on the fight. Keep it uncommitted.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+The variety pass is in, uncommitted, and the preview is open on the right. Here is what I added and what I saw.
+
+**Intros: 3 → 12.** Each one changes the fight in a different way, for example:
+- *Scout the ground*: they start one band out, +1 to hit.
+- *Hammer the gate*: +2 to hit, reactor starts at 4 Heat.
+- *Dust cover*: cover at your band, but the dust costs you 1 on every shot.
+- *Shell the ground*: burning ground at your feet.
+- *Call the barrage*: burning ground under them.
+- *No quarter*: +2 to hit, but 2 Stress.
+
+**Outros: 3 → 12.** They move scrap, Stress, standing and repairs, for example *Tow the wrecks home* (+3 Tech 1 scrap), *Patch from the wrecks* (+3 Structure), *Sell the site* (+4 Tech 2 scrap, patron −1), *Strip and vanish* (double scrap, +2 Stress, patron −2).
+
+**Enemies: 8 new profiles, 5 new encounters (9 in total).** New roles: light raider, ram bruiser, artillery, jamming support, long-range sniper, flak squad, wasp swarm, hound pack.
+
+**Mid-fight events: 10 kinds, 2 per fight** (at 4 s and 12 s). Examples: reinforcements, fire breaks out, the ground gives way, reactor spike, dust squall, a wreck rolls in for cover, salvage spotted. Each one changes the fight and shows a banner over the live scene.
+
+![Brief card with 12 intros](shots/variety-brief.png)
+![A mid-fight event over the live scene](shots/variety-event-live.png)
+![Result card with 12 outros](shots/variety-result.png)
+
+**Also fixed:** Pilots and creatures now lose HP before they die. Before, any hit on them ran the critical table, so a whole wasp swarm died to one shot.
+
+**What I checked in the browser on the local build:** 12 intro cards and 12 outro cards, 9 free-roam encounters, a Wasp Nest fight with 3 hostiles, a Corpo Lance fight that showed the "Fire breaks out" and "A wreck rolls in" banners and the "SQUALL −2 TO HIT" chip, and *Cut for parts* paying its flat Tech 3 scrap into the crawler bank. `tsc` is clean, 200 tests pass, and the build is green.
+
+**What to know:** a fight can end in a few seconds when three weapons fire at once, so the events only appear in fights that last past 4 s. The travel timer you asked about is not started yet.
 
 ### U62 — 2026-12-14 07:26 UTC
 **User:**
 Add travel to jobs: a real-time countdown while the crawler drives to the site, shown in a full-screen moving scene, and the job starts when it arrives. Keep it uncommitted.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Travel is added. The crawler now drives to the site in real time, and the job starts when it arrives. The work is uncommitted, and the preview is open on the right.
+
+**What happens now:** you take a job, and the hub is replaced by one full-screen scene: the crawler on the move, dust going past, the destination name, a big countdown and a progress bar. There are no panels and no buttons. When the clock hits 0:00, the fight brief opens with that job.
+
+![Driving to the site](shots/travel-final.png)
+
+**The drive:** 24 to 44 seconds, fixed by the site and the week, so the same job is always the same drive. The screen shows the time left and the distance ("10 km of dead road").
+
+**Leave and come back:** the trip is saved in the browser. Reloading the page keeps the drive running with the time that is left. If the drive ends while the page is closed, the job starts by itself when you return.
+
+**What I checked on the local build:**
+- Clicking a job opened the travel screen for "The Rust Chapel" with a live countdown, one full-screen canvas and no panels.
+- The countdown reached zero and the job brief opened by itself (14 s and 17 s in two runs).
+- A reload with about 2 seconds left showed the travel screen again, the clock kept going, and the job started.
+- No console errors. `tsc` clean, 205 tests pass (5 new for the drive clock and save), build green.
+
+**Not done:** there is no "skip the drive" button, because you asked for the job to start on arrival. The legal footer is hidden during travel so it does not sit over the scene.
 
 ### U63 — 2026-12-14 07:44 UTC
 **User:**
 /steer the startup shouldnt be six cards of mechs to choose from, it should be a hangar full of mecha and we choose by the camera doing cool shit and noises and illuminating our choices by mose over. if click, we get close or in that mecha powered up and confirm or go back.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+The start screen is now a hangar, not six cards. It is uncommitted, and the preview on the right shows it.
+
+**How it works:**
+- Six Mechs stand on lit pads in one dark bay. The camera drifts on its own, so the scene is never still.
+- Move the pointer over a frame: its lamp and floor ring light up, a servo ticks, and the name shows at the bottom ("Atlas · Commodore").
+- Click a Mech: the camera moves in to a close shot, the lamp flares and the frame shudders as the reactor catches. The numbers, weapons and chassis ability come up in a panel.
+- The panel has two choices only: **Step back** (or Escape) returns to the row, **Confirm** signs on and opens the hub.
+- A row of Mech names at the bottom also works, for keyboard and touch, because hover does not exist on a phone.
+
+![The hangar](shots/hangar-wide.png)
+![Hovering a frame](shots/hangar-hover.png)
+![Stepped in, ready to confirm](shots/hangar-focused.png)
+
+**What I checked in a browser on the local build:**
+- No cards, one full-screen canvas; hover found a Mech and lit its name.
+- Click stepped in; the panel showed Atlas with its stats; Step back returned to the wide shot.
+- Picking Brawler and pressing Confirm reached the hub with "Socrates in the Brawler".
+- No console errors. `tsc` clean, 205 tests pass, build green.
+
+**Not checked:** the sounds by ear (the code runs without errors), touch on a phone, and a narrowed window. The hangar is the heaviest scene in the game, so a slow machine may need the display setting lowered after sign-on.
 
 ### U64 — 2026-12-14 08:10 UTC
 **User:**
 In the hangar start screen, make the whole stall clickable and hoverable — the pad and the floor ring as well as the Mech — so pointing at a bay is enough. Keep the same step-in and step-back flow.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+The whole stall now answers the pointer: the Mech, its pad and the floor ring. The step-in and step-back flow is the same.
+
+**What changed:** the pointer test in the hangar now checks the bay, not only the frame. Point anywhere on a stall — deck, ring or Mech — and that bay lights up, ticks and shows its name. A click there steps in, and the panel works as before.
+
+**What I checked in a browser on the local build:** I swept a grid of pointer points over the floor and the stalls and got 137 hits, many of them on the deck below the frames (for example "Mantis · Blackjack" at the deck level). Clicking the deck of that stall stepped into Mantis, and Step back returned to the wide shot. No console errors. `tsc` clean, 205 tests pass, build green.
+
+The work is still uncommitted, and the preview on the right has the new build.
 
 ### U65 — 2026-12-14 08:14 UTC
 **User:**
 Think up the most valuable next steps for this Salvage Union game from here, including ideas nobody has raised yet, rank them by value with a reason for each, and do not start on any of them.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Here is what I would do next, best value first. I did not start any of it.
+
+**1. Fix fight pacing.** Fights end in 3 to 15 seconds with three weapons on one trigger, and weak foes die to one hit. Longer fights make the intros, events and outros matter.
+*Cost: small.*
+
+**2. Publish the current build.** The live site still runs the old version, and all of this work is uncommitted. Players cannot see the hangar, travel or events until it ships.
+*Cost: small.*
+
+**3. Teach the game on the first job.** A new player meets SP, EP, Heat, Push and cover with no explanation. Add a short guided first contract and a glossary that opens from any screen.
+*Cost: medium.*
+
+**4. Make it work on a phone.** The hangar and the hub are heavy 3D scenes, and nothing has been checked below desktop size. One performance gate plus a phone layout decides whether people can play at all.
+*Cost: medium.*
+
+**5. A daily contract with a share code.** Take the date as the seed, so every player gets the same job that day. Give a short code to compare results, with no server. This gives a reason to open the game again tomorrow.
+*Cost: small to medium. Nobody has raised it.*
+
+**6. Cinematic fight moments.** A short camera move and a slow-motion beat on the hit that ends a fight, and on a critical. It adds drama without new rules, and it fits the look you are building.
+*Cost: small. Nobody has raised it.*
+
+**7. Road events during travel.** The drive is a countdown with nothing to do. Add one choice on the way, such as a stalled convoy or a shortcut across bad ground, that changes the next fight.
+*Cost: small.*
+
+**8. Battlefield toys.** One-shot actions on the field: drop a crane on a foe, open a fuel line, call a smoke wall, or make a called shot at a weapon. This gives a player choices beyond pressing fire.
+*Cost: medium.*
+
+**9. Give the 240 crew a job.** Crew is only a number now. Add roles, such as a medic who clears Stress or a mechanic who welds 2 SP a week, so downtime has a decision in it.
+*Cost: medium.*
+
+**10. Check the rules against the quickstart.** Fill the gaps the engine does not use yet, such as Weapon Link, and verify the tables and costs. This keeps the game honest for a table that knows Salvage Union.
+*Cost: medium.*
+
+**11. More than one Mech per run.** A small garage of frames to pick from before each job, with the loadout choice that goes with it. This is the biggest replay gain, and the biggest job on this list.
+*Cost: large.*
+
+**12. Protect the save.** One browser save with no backups means one bad load loses a run. Keep three dated snapshots and offer the export when the run is long.
+*Cost: small.*
+
+**13. An ambient sound bed.** Engine hum on the road, wind on the deck, a low drone in the hangar. Right now only short effects play, so quiet scenes feel empty.
+*Cost: small.*
+
+**14. Access and comfort options.** Text size, a stronger contrast mode for the dim HUD, and keyboard control in the hangar. The palette is red on brown, which is hard for some players to read.
+*Cost: small to medium.*
+
+If you want one thing first, I would take **1 and 2 together**: make fights last long enough to show the new systems, then put it on the live site.
 
 ### U66 — 2026-12-14 10:15 UTC
 **User:**
 Travel is a countdown with nothing to do. Add one choice on the road that changes the next fight, so the drive feels active without breaking the arrival timer.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+The drive now has one choice. It costs no time, so the crawler still arrives on the clock.
+
+![The road choice](shots/road-card.png)
+
+**How it works:**
+- Part way through the drive a card opens on the left: a scene on the road, such as a hauler in the ditch, a gate, a washed-out ford, a live reactor in a wreck, or a turn onto the flats.
+- Two ways through. Each shows what the crew does and the trade. For example, "Take the flats": they start one band further out, but soft ground sits at your band.
+- The choice changes the next fight before the first shot: position, cover, bad ground, heat, Stress or scrap. It is not a caption.
+- Pick one and the card becomes a single line with the trade. The clock keeps running, and you arrive on time either way.
+- Ignore the card and you arrive with the field unchanged.
+- The fight HUD shows the choice as a chip, such as "ROAD · TAKE THE FLATS", so you can see what the drive did.
+- The dilemma is dealt from the job seed, so a reload shows the same one, and the pick is saved with the drive.
+
+**What I checked in a browser on the local build:**
+- Signed on, took a job, and the card opened mid-drive: "A turn onto the flats".
+- Picked "Take the flats". The card showed the trade, and the clock went 0:20 to 0:17.
+- The job then started with the chip "ROAD · TAKE THE FLATS".
+- On another run I let the card pass: the job started with no road chip, as planned.
+- No console errors. `tsc` clean, 215 tests pass (10 new), build green.
+
+**Not checked:** the card on a phone, and the sounds by ear. The work is uncommitted, and the preview on the right has the new build.
 
 ### U67 — 2026-12-14 10:34 UTC
 **User:**
 Add a short camera move and a slow-motion beat on the hit that ends a fight and on a critical hit. I want fights to look dramatic, not just play well.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Fights now slow down and step in on two hits: a critical, and the hit that ends the job.
+
+![The finishing beat](shots/beat-finish.png)
+
+**What happens:**
+- **Critical hit.** A natural 20 on a living target stops the moment: the fight clock drops to about a third of its speed, the camera cuts to a low, close three-quarter shot of the target, sparks fly twice, and the screen bars in with "CRITICAL HIT" and the target's name.
+- **The hit that ends the job.** The same beat, held longer, with "FIELD CLEAR" if you win or "DRIVEN OFF" if you lose.
+- The camera holds the pose for the whole beat, then returns to the normal drift.
+- The result card now waits for the beat, so the last shot is seen before the job closes.
+- The roll card hides during a beat, so the copy stays clear.
+- The order is: bars, camera in, hit, label, camera back, result card.
+
+**What I checked in a browser on the local build:**
+- A critical on my Mech showed "CRITICAL HIT · BRAWLER", with the camera close on the frame as the shot landed.
+- A finishing hit showed "FIELD CLEAR · TROOPER B", with the camera on the kill.
+- Timing, recorded by watching the page: the beat opened and closed over 2399 ms, and the result card appeared at the same moment the beat ended.
+- No console errors. `tsc` clean, 219 tests pass (4 new), build green.
+
+**Not checked:** the speed change by eye. The code scales the fight clock and the 3D world to about a third during a beat, but I did not measure that speed in the browser. I also did not check the beats on a phone.
+
+The work is uncommitted, and the preview on the right has the new build.
 
 ### U68 — 2026-12-14 11:44 UTC
 **User:**
 Fights still end in a few seconds, so the intros, mid-fight events and outros barely show. Make fights last long enough for those systems to matter, then check a few fights end to end.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Fights are now exchanges, not bursts. They run long enough for both mid-fight events, and the outro still follows.
+
+**What changed:**
+- **One trigger at a time.** After any shot, all weapons wait 2.2 s before the next can fire.
+- **Slower reload.** A cold weapon recycles in 4.4 s, plus 0.6 s for each point of Heat.
+- **The opposition acts every 6 s,** not every 2.4 s.
+- **Bigger fights.** Each encounter now fields 3 to 8 hostiles instead of 2 or 3, and hostiles take 2.2× (Mechs) or 2× (people and creatures) their printed pools. The rules, weapons and tables are unchanged; this is a scene-scale setting.
+- Salt Ambush is now a hold-out job, because a dug-in Ironbreaker could not be broken in a fair time.
+- New file `src/engine/tempo.test.ts` drives the real rules with a crew that fires every weapon as soon as it recycles, and checks the clock on all nine encounters.
+
+**Fight length, same rules, all nine encounters:** 14 s (Toll Road) to 43 s (Convoy Run). All nine are won, and both events fire in all nine.
+
+**End-to-end in the browser (a bot that only fires and advances):**
+- Toll Road: 48 s, won. One event banner seen, one finishing beat.
+- Wreckers: 63 s, lost. Both events fired at 37 s and 56 s, one beat.
+- Raider Sweep: 101 s, lost. Both events fired, one beat.
+
+The two losses are real: the bot does not use cover, abilities, Push or repairs, and the crew's 25 SP runs out in a long fight. The simulator says the same crews win when they keep their footing. Crew durability against long fights is the next thing to tune.
+
+**Not checked:** timing on a normal-speed computer. This test machine uses a software renderer, so wall time ran about 3 to 6 times the fight clock; expect shorter wall times on your machine. I did not check a phone.
+
+`tsc` clean, 221 tests pass (6 new), build green. The work is uncommitted, and the preview has the new build.
 
 ### U69 — 2026-12-14 12:14 UTC
 **User:**
 Review the uncommitted work in this Salvage Union repo with fresh eyes: simplify the new hangar, travel and event code, remove anything not needed, and keep the cleanest version.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+I reviewed the new hangar, travel and event code and kept the plainest version. All changes stay uncommitted.
+
+**Removed**
+- **`frameLock`** in `src/engine/pacing.ts`: a leftover helper that nothing called.
+- **Four copies of the same string hash** (`travel.ts`, `road.ts`, `events.ts`, `terrain.ts`). Now one `hashText` in `src/engine/core.ts`.
+- **`HangarVariant`**: a rename of `WalkerVariant` that only added a step.
+- **Two dead fields on the hangar's stall record** (`ring`, `baseRot`): neither was read. The sway is now one line.
+- **The unused `stepped-in` class** on the start screen: no style rule used it.
+- **A debug switch and an unused import** in `src/engine/tempo.test.ts`; the fight simulator there is now local, not exported.
+
+**Simplified**
+- **Arrival.** `App.tsx` had the same "clear the trip, start the job" steps in two places. They are now one function, `finishTrip`.
+- **Event lookup.** `engine/events.ts` searched the event list twice by hand. It uses the existing `eventById` helper instead.
+- **Drive bar.** `Travel.tsx` had a guard for a zero-length drive that cannot happen.
+- **Comments.** I corrected the event-timer note: fights are no longer short.
+
+**Checked**
+- `tsc`: clean. 221 tests pass. Build: green.
+- I loaded the start screen in the browser. The hangar draws, the six names list, and a click on Atlas steps in, lights the pad ring and shows the stats panel with "Step back" and "Confirm". No page errors.
+- I did not re-check the travel screen or a fight in the browser after these edits. The changes there are small, but they are unverified on screen.
+
+One thing I left as it was: `tripArrived` looked unused from the tests, but `App.tsx` uses it to start a drive that ended while the page was closed, so it stays.
 
 ### U70 — 2026-12-14 13:00 UTC
 **User:**
 Fights now last long enough for the intros, events and outros. Look at the whole conversation and list the most valuable next steps for the play table, including ideas nobody has raised yet, each with why it is worth doing. Rank them by value and do not start on any of them.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Here are the next steps I would take, ranked. Nothing is started.
+
+## 1. Make the fight clock run on real time, not on frames
+The fight loop adds up the time between frames, but it caps each step. When the browser is slow, the fight clock falls behind the wall clock. I saw this in testing: the events set for 4 s and 12 s of fight time showed at 41 s and 76 s of real time on a slow machine.
+**Why:** every system you just built — intros, events, beats, outro — is timed on this clock. Fix it and the pacing you tuned stays the same on a fast computer and a slow one. Without it, a slow machine turns a 20 s fight into a 100 s one.
+
+## 2. Give the mid-fight events one answerable choice
+An event banner is 5 s of reading. Add one button for a short window: brace for the collapse, duck the squall, rush the salvage. No answer means the current effect.
+**Why:** events are now guaranteed to fire, but the player only watches them. One tap turns them from scenery into decisions, and it costs almost no new rules — the effects already exist.
+
+## 3. Balance the crew against the longer fight
+The crew still has 25 Structure, and the opposition hits every 6 s. A player who only fires and walks forward lost 2 of 3 test fights, and Wreckers is close to unwinnable.
+**Why:** a longer fight collects more damage, so the same stat line that was fair in a 6 s fight is harsh in a 30 s one. Do this before adding content, or the new length reads as unfair.
+
+## 4. Teach the new cadence on the first job
+New players will press a weapon, see it greyed out for 4.4 s, and think the game is broken. Add a short first-job coach line for the frame recycle, heat, and the opposition's 6 s clock.
+**Why:** the slow pacing is the biggest change you made, and it is also the least obvious one. A two-line hint saves the first impression.
+
+## 5. Share a fight, and a daily job
+The recorder already writes a fight down and plays it back. Put the seed and the crew's inputs in a link, so a fight can be watched by someone else. The same idea gives one seeded job everyone can play on the same day.
+**Why:** it needs no server, uses code you already have, and gives players a reason to tell each other about the table. Nobody has raised this.
+
+## 6. A rival crew that remembers you
+One named crew that takes jobs you refuse, gains from your losses, and turns up as an extra hostile with their own intro line.
+**Why:** the table has 9 encounters, 5 road dilemmas and 10 events. By week 4 the seams show. A rival adds variety without new art or rules — it reuses the existing frames and sim.
+
+## 7. An ending, and a record that survives it
+Decide what a wiped crew does now: a run-over screen, a final log, and a small record kept across runs (jobs done, weeks survived, best haul).
+**Why:** the loop has no failure state to speak of. An ending makes the deadly rules mean something, and a record across runs is the cheapest reason to start again.
+
+## 8. Site-specific events and intros
+Each site gets two or three events and intros that only appear there — the dig has a collapse, the relay has a signal spike, the toll road has traffic.
+**Why:** it makes travel and site choice matter after arrival, and it spreads the writing thin instead of adding a whole new system.
+
+## 9. Sound with a spine
+One low bed that follows the fight's heat, a sharper hit sound on a critical, and a pause in the bed during the finishing beat.
+**Why:** the finished-hit beat already stops the camera. Silence around it would make the hit land harder than any new visual.
+
+## 10. Touch and reduced-motion pass
+Check the one-screen layout on a phone, make the rails reachable with a thumb, and honour the reduced-motion setting for camera push-ins and the beat.
+**Why:** the design is one screen everywhere, but I have only ever looked at it at 1440×900 with a mouse.
 
 ### U71 — 2026-12-14 13:01 UTC
 **User:**
 all these mech look exact same. we need different chassis and arms and legs and cockpits and wepaons and livery
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:** _(No text reply — the turn ended with tool calls only. The Mech work was reported in the reply to U72.)_
 
 ### U72 — 2026-12-15 02:54 UTC
 **User:**
 we need a chef cooking in the middle of the cantina
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+The cantina now has a cook working a grill cart in the middle of the room.
+
+**What the cook does** (in `src/world/legacy/cantina.js`, animated from `src/world/crawler.ts`):
+- Stands in the middle aisle between the two long tables, facing the hatch, in a rust shirt, cream apron and tall chef hat.
+- One hand stirs the pot on the cart; the other flicks a pan every few seconds and the food jumps.
+- A burner flame flickers under the pan, steam puffs rise from the pot, and a lamp hangs over the cart so he is the best-lit figure in the room.
+- The two tables moved apart to make room for him; the old static figure behind the far counter is gone. When the crawler is fed, the queue now stands beside his cart instead of the old counter.
+
+**Also in this pass:** the earlier Mech request is done. Each of the six frames now has its own legs, arms, cockpit, weapon mount and paint job, set in `src/three/mechSpec.ts` and built by `src/three/walkerModel.ts` (see ![hangar](shots/mechs-wide.png)).
+
+**Checked:**
+- `tsc` clean, 221 tests pass, build green.
+- I could not watch the cook inside the full app: the cloud browser drew too few frames per second, so the camera's one-second move into the cantina never finished. Instead I rendered the same cantina builder and its animation directly with the room camera. The screenshot below is that view: the cook is at the cart, with the pot, pan, steam and lamp. The screenshot is a direct room render, not the live in-app view.
+
+![cantina chef](shots/cantina-chef.png)
+
+Look at the cantina from the crawler to confirm the animation in the real view. Everything stays uncommitted.
 
 ### U73 — 2026-12-15 04:18 UTC
 **User:**
@@ -1128,19 +1771,83 @@ The sound is flat blips. Tie one low bed to the fight's heat, give the crit a sh
 The new camera push-ins and the slow-motion beat need `prefers-reduced-motion` alternatives. Check the HUD on a phone: thumb-sized rails, no sideways scroll.
 **Why:** the last pass only checked desktop width.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+All ten items are done and uncommitted. Checks: `tsc` clean, 251 unit tests pass (22 files), `npm run build` passes, and the dev server on port 3000 is shown in the Browser panel.
+
+1. **Real-time fight clock** — The fight now uses real elapsed time, up to a 5 s cap, and pauses when the tab is hidden. The 6 s opposition clock keeps its remainder, so slow frames no longer stretch the fight. Tested with `npcTick`; in the browser the 4 s event arrived on time on the slow VM.
+2. **Event choice** — Each event banner now has one answer button for 5 s of fight time (brace the collapse, duck the squall, kick the fire, and so on). No answer leaves the current effect. Rules and tests in `engine/events.ts`; clicked the answer button in the browser and checked the result line and offers.
+3. **Crew balance** — Crew Structure is scaled by `CREW_GRIT = 1.8` (for example Brawler 25 → 45 SP). A fire-and-advance sim wins 37 of 45 fights across all encounters and 5 seeds; a test now guards this. Ran the sim and the new test.
+4. **First-job coach** — The first job shows a short card: frame recycle, Heat venting, and the 6 s opposition clock. It leaves on the first shot or "Got it". Checked in the browser.
+5. **Share link and daily job** — "Copy fight link" puts the seed and inputs in `#fight=…`; opening a link plays the fight in Replay. The job board has a daily job seeded from the UTC date for everyone. Checked the link round-trip in tests and opened a real link in the browser; saw the daily job card and rival line.
+6. **Rival crew** — One seeded rival takes refused board offers, gains on losses, and turns up as an extra named hostile with a brief-card line and log entry. Checked on a real job brief in the browser (Ona Pike of Dust & Debt on the field).
+7. **Ending and record** — Pilot death ends the run and shows a run-over screen with final log and record (crews, jobs won/lost, best week, best haul). The record is stored apart from the save and also shows on the start screen. Checked the run-over screen, record fold, and start-screen record in the browser.
+8. **Site events and intros** — Each of the five sites has 2 events and 2 intros of its own. A site job always deals one of its own events first, and the brief shows its own intro cards only. Checked with tests and a Rust Chapel job in the browser.
+9. **Sound spine** — Added a low bed driven by reactor heat, a sharper critical sound, and a duck of the bed on the finishing beat. I could not hear the audio in this environment, so this one is checked by typecheck and build only.
+10. **Touch and reduced motion** — On narrow screens the header and opposition strip sit in the page flow above the rail; the rail is one column, controls are 44 px on touch, and the dead Feed button is hidden. Reduced motion skips the beat push-in, slow motion and camera drift, and turns off HUD animations. I checked the phone layout in the browser at 390×844 with touch emulation (screenshot `shots/phone-fight.png`) and measured no overflow or overlap; I did not try a real phone.
 
 ### U74 — 2026-12-15 04:53 UTC
 **User:**
 Review this batch of ten changes with fresh eyes and simplify anything over-built, then check the crew balance across all six frames and make sure each has a fair chance.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+I reviewed the ten changes, cut the excess, and added a balance test for the six frames. All checks pass and nothing is committed.
+
+**Simplified**
+- Rival brief type is now a named `RivalIntro`; removed the inline dynamic import type in `scene.ts`.
+- `answerEvent` uses the shared `Unit` type and no longer has the one-use `hostileBand` helper.
+- `Play.tsx` has one `startBed()` helper for the fight bed (used by the clock and by unmute), and no `!` assertion in the event answer.
+- `battle.ts` beat effect reuses the hit point vector for the sparks.
+- Run-over label changed from "Crews lost" to "Crews played", because the record counts every crew that ended, not only dead pilots.
+- CSS: merged the duplicate phone rules for the target strip. The event banner now hides the coach at every width, not only below 900 px, so they cannot overlap on mid-width screens.
+- `App.tsx`: dropped a check for a rival that always exists in a saved campaign.
+
+**Crew balance**
+- New test `src/engine/balance.test.ts`: all six frames, all nine encounters, 9 seeds (81 fights per frame). The sim player holds the furthest band its longest gun reaches and fires on the job's mark first. It uses no abilities, gear or event answers.
+- It requires each frame to win at least 60% of jobs, every frame to stay within 20 points of the best, and every frame to win at least one job of each kind.
+- Change in `src/data/pregens.ts`: Structure is still scaled by 1.8, and now no crew frame starts under 46 SP (`CREW_SP_MIN`). The light printed frames (Gopher, Mantis, Magpie, Jackhammer) went from 25–32 to 46; Brawler is 46 and Atlas stays 54.
+- Results of the test run (wins out of 81): Brawler 67 (83%), Magpie 63 (78%), Jackhammer 63 (78%), Atlas 62 (77%), Gopher 59 (73%), Mantis 57 (70%). Every frame also wins at least one job of every kind, including Corpo Lance and Breaker Yard. Earlier, with the lower Structure, the light frames won about half their jobs.
+
+**Checks**
+- `tsc --noEmit` clean, 254 tests pass in 23 files (the new balance test is in that count), `npm run build` passes.
+- The dev server still boots the fight screen with no error overlay after the edits.
+- I did not look at the phone layout again after the CSS cleanup, and I did not play a live fight with the new Structure numbers; the balance result comes from the sim test only.
 
 ### U75 — 2026-12-15 06:31 UTC
 **User:**
 Look over the whole conversation and the play table as it stands now, list the most valuable next follow-up ideas (including ones nobody has mentioned), each with why it is worth doing, ranked by value, and do not start on any of them.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+Here is the ranked list. I did not start on any of them.
+
+1. **Listen to the sound bed in a real browser, including on a phone.**
+   Why: no one has heard the fight sounds yet. They were only checked by the type check and the build. A silent bed or a sound that does not start on iPhone would take away a whole layer of the game. Size: small.
+
+2. **Run the crew balance check inside the real fight.**
+   Why: the balance test bot never uses Pilot abilities, mounted gear, event answers, or the rival's extra foe. So a frame can look fair in the test and still be weak in play. The salvager wins only 1 of 9 fights against the Corpo Lance encounter today. Size: medium.
+
+3. **Add fight keys on the keyboard.**
+   Why: the crawler already uses keys 1–4 and Escape, but the fight needs the mouse for every shot, move, and event answer. Keys for weapons, Advance, Fall back, the event answer, and Pause make the fight faster and usable without a mouse. Size: small.
+
+4. **Give the rival a stake.**
+   Why: right now the rival is only one more hostile every six jobs. Driving it off or losing to it changes nothing the player can see. A small reward, a standing change, or a record line would make the rivalry matter. Size: small to medium.
+
+5. **Give the daily job a site and a mark in the record.**
+   Why: the daily job has no site, so it gets no site intro and no site events. It is plainer than a board job. A site and a "played today" mark give a reason to come back each day. Size: small.
+
+6. **Keep a record for each of the six frames.**
+   Why: the record tracks crews, wins, losses, best week, and best haul across all runs. It does not track which frame did what. A per-frame line (best week, jobs won) gives each frame its own goal and shows its fair chance. Size: small.
+
+7. **Make the event answer easier to catch.**
+   Why: the answer button lives for 5 seconds while the fight keeps running. On a phone, or for a slow reader, it is easy to miss. A longer window, a key for it, or a pause of its timer while the game is paused would help. Size: small.
+
+8. **Mark the brief card and the result card as dialogs.**
+   Why: both cover the screen, but a screen reader and a keyboard do not know they are open. Tab can still reach controls behind them. Size: small.
+
+9. **Make repeat drives shorter.**
+   Why: every job starts with 24 to 45 seconds of driving and one road choice. The first time it is good. The tenth time it delays the fight. A shorter drive on repeat, or more road choices, keeps the drive worth watching. Size: medium.
+
+10. **Let the player pick from more frames when a run ends, or see the frame cards again.**
+    Why: the six frames are chosen once at the start screen. When a crew dies, the run-over screen only offers "Start a new crew". Showing the record by frame and the role of each frame there would help the player pick a fresh frame. Size: small. This pairs well with idea 6.
 
 ### U76 — 2026-12-15 08:17 UTC
 **User:**
@@ -1172,25 +1879,91 @@ The full list is in the document beside the chat. I added two buttons: one opens
 
 I could not play the video inside the chat or check its frames myself. The demo description comes from the project's README. I also could not run any of the skills, because your computer is not reachable this turn.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+The fight screen now shows stick-figure fighters, with the same HUD over the top. I took the rig, poses and strike timing from two of the skills you listed: **Stickman Shorts** (the fight-heavy one) and **Stickman Video Skill** (the "Challenger" one).
+
+What the fight does now:
+- The crew is a teal stick figure; the opposition is orange. On-foot pilots are smaller stick figures.
+- A shot at Close or Medium range becomes a dash, punch or kick with speed afterimages, sparks, a shockwave and a dust puff.
+- A shot across the far bands uses a braced pose with a tracer and impact spark.
+- A wrecked unit tumbles back, lands with dust, and lies on the ground. A shut-down frame slumps on bent knees.
+- Cover, bad ground, burning ground and the target ring sit on the same field. The sky now follows the week's light and weather, and Floodlights lift a night fight.
+- On a phone, the camera frames your frame and your target. On a wide screen it frames the whole field.
+- Reduced-motion mode turns off shake, zoom, speed lines and slow motion.
+
+Changed files: new [stickRig.ts](src/world/stickRig.ts) and [stickBattle.ts](src/world/stickBattle.ts); [World.tsx](src/ui/World.tsx) uses the new battle view; [Play.tsx](src/ui/Play.tsx) passes the sky and lamps. All changes are uncommitted.
+
+Checked: `npm run build` passed, and the world plus recorder tests passed (16 tests). In the browser I saw the idle view, a melee strike, a ranged shot, a K.O. landing on desktop (1280×860), and the fight on a phone size (390×844) with no page errors. I did not see a critical/finish beat in a live test, and I did not view the replay screen with the new battle view.
+
+Screens:
+- [Fight screen](shots/stick-battle.png)
+- [Strike with afterimage](shots/stick-strike.png)
+- [Phone view](shots/stick-phone-idle.png)
+- [K.O. on the ground](shots/stick-ko2-c.png)
 
 ### U77 — 2026-12-15 08:52 UTC
 **User:**
 you fucking iidot replaced mecha with stickmen. we needed the smae humanids not the giant ones.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+I am sorry. I misread "stickmen" and replaced the mechs. That is reverted now.
+
+What changed:
+- The mechs are back as the same 3D walkers. [World.tsx](src/ui/World.tsx) uses the 3D battlefield again, and the 2D stick-figure battle file is deleted.
+- Stick figures now apply only to humanoid units on foot, such as Wastelander, Trooper, Waster Mob, Missile Squad and Flak Team. They stand at human scale next to the mechs.
+- Those stick figures stand in a guard pose and breathe, raise their weapon pose when they fire, flinch when hit, and lie flat when they go down.
+- Mechs are untouched. Creatures keep their old figure.
+
+Checked: `npm run build` passed, and the world plus recorder tests passed (16 tests). In the browser, with a test scene containing a Wastelander and a Trooper, I saw the 3D mechs next to the standing stick figures, and a stick figure lying down after a hit.
+
+Screens:
+- [Mechs with stick-figure humans](shots/pilots-alive.png)
+- [After the hit](shots/pilots-shot.png)
+
+All changes stay uncommitted.
 
 ### U78 — 2026-12-17 10:03 UTC
 **User:**
 Review the stick-figure humanoid change in src/world/battle.ts and src/world/stickRig.ts with fresh eyes. Simplify the rig and battle wiring, cut unused poses or helpers, and keep only what the pilot figures need.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed.)_
+**Assistant reply:**
+I reviewed and trimmed both files. The change stays uncommitted.
+
+In [stickRig.ts](src/world/stickRig.ts):
+- I kept only the five poses the pilot figures use: `stance`, `fire`, `hurt`, `down` and `slump`. I cut the other 18 poses.
+- I removed unused helpers: `ease`, `lerpPose`, `withWalk`, the strike move table and timings, and the unused exported constants and types.
+- The file is now 160 lines, down from about 220.
+
+In [battle.ts](src/world/battle.ts):
+- I removed the `actMove` field and the pose-name type. A pilot now has one fire timer, so the fire pose is picked directly.
+- I removed the extra wrapper group around the stick sprite. The sprite is the body directly.
+- I moved the shadow update so both stick and 3D figures share one line.
+- Size values and drawing are the same as before, so the figures should look the same.
+
+Checked: `tsc --noEmit`, `npm run build` and the `src/world` tests (12 tests) all passed. The dev server was down after a VM reset, so I reinstalled packages and started it again on port 3000. I did not view the figures in the browser after this cleanup.
 
 ### U79 — 2026-12-17 10:20 UTC
 **User:**
 Test the stick-figure humanoids in a real encounter that has pilot enemies like Wastelander and Trooper, not only a made-up fixture. Check the standing pose, their firing pose, flinch when hit and lying down when destroyed, and keep the changes uncommitted.
 
-**Assistant reply:** _(Verbatim reply not yet transcribed. A later turn (U80, below) followed from the same testing and fixed hazards taking HP from pilots instead of SP.)_
+**Assistant reply:**
+Tested the stick-figure pilots in a real **Wreckers** encounter (seed 1019) through the normal game flow: Setup → Brawler → Crawler → Deploy → Wreckers. The enemies were Mirrorball A, Wastelander B and Trooper C. No page errors occurred.
+
+- **Standing**: both pilots showed the upright guard pose with arms up.
+- **Firing**: Wastelander fired its Improvised Weapons volley and showed the braced, arm-forward firing pose.
+- **Flinch**: Trooper took a Ramming hit (8 → 2 HP) and showed the leaning, arms-out hurt pose.
+- **Lying down**: Trooper went to 0/8 HP and DOWN, and its figure lay flat on the ground. An earlier Wreckers run also put Wastelander down at 0/4 HP. In this last run the hold-out clock ended the job while Wastelander was still at 3/4 HP.
+
+The real test showed three bugs, which I fixed:
+
+- Pilots and creatures on bad ground lost SP instead of HP, so they died at full HP. They now lose HP and go down only at 0 HP.
+- A pilot at 0 HP went through the Mech critical table. It now goes straight to DOWN at 0 HP.
+- The first enemy pilot hid behind your Mech, and downed pilots fell behind the HUD rail. Opponents now stand clear of your lane, the camera sits lower, and the down pose fits inside its sprite.
+
+Screenshots: [stand](shots/real-wreckers-stand.png), [fire](shots/real-wreckers-fire.png), [flinch](shots/real-wreckers-flinch.png), [Trooper down](shots/real-wreckers-down-trooper.png).
+
+Checks: `npx tsc --noEmit` passed, `npm run build` passed, full `npx vitest run` passed (254 tests). I checked the poses in still screenshots, not video, and all changes stay uncommitted.
+
 ### U80 — 2026-12-17 11:21 UTC
 **User:**
 Humanoid NPCs with 0 SP show as destroyed at full HP when they stand on bad ground, because the hazard tick subtracts SP from every unit. Make Pilots and creatures lose HP from hazards instead, and add a small test.
