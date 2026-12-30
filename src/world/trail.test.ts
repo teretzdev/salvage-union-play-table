@@ -12,8 +12,10 @@ import {
   routeBetween,
   siteYield,
   spaceAt,
+  trailSites,
   type Trail,
 } from './trail';
+import { SITES, worldNpc } from '../data/world';
 
 const all = (trail: Trail) => trail.spaces;
 const byId = (trail: Trail, id: string) => trail.spaces.find((s) => s.id === id);
@@ -119,6 +121,38 @@ describe('the open trail map', () => {
     expect(plain.amount).toBeGreaterThanOrEqual(2);
     expect(plain.tech).toBe(wreck.tech);
     expect(siteYield(wreck, trail.seed, true).amount).toBe(plain.amount + 1);
+    // A friendly face at the place tips the crew one more scrap.
+    expect(siteYield(wreck, trail.seed, false, 1).amount).toBe(plain.amount + 1);
+    expect(siteYield(wreck, trail.seed, false, -2)).toEqual(plain);
+  });
+
+  it('ties every place to a site and one of its faces', () => {
+    const siteIds = SITES.filter((s) => s.id !== 'crawler').map((s) => s.id);
+    for (let seed = 1; seed <= 20; seed++) {
+      const trail = generateTrail(seed);
+      const hub = all(trail).find((s) => s.kind === 'hub')!;
+      expect(hub.siteId).toBe('crawler');
+      expect(hub.patronId).toBe('tally');
+      for (const space of all(trail)) {
+        if (space.kind === 'hub') continue;
+        expect(siteIds).toContain(space.siteId);
+        const face = worldNpc(space.patronId);
+        expect(face).toBeDefined();
+        expect(face?.siteId).toBe(space.siteId);
+      }
+      // Traders and wrecks carry the site name on the sign.
+      for (const space of all(trail)) {
+        if (space.kind !== 'trader' && space.kind !== 'salvage') continue;
+        const site = SITES.find((s) => s.id === space.siteId)!;
+        expect(space.name).toContain(site.name);
+      }
+      // A route touches several sites, and never home.
+      const sites = trailSites(trail);
+      expect(sites.length).toBeGreaterThanOrEqual(3);
+      expect(new Set(sites).size).toBe(sites.length);
+      expect(sites).not.toContain('crawler');
+      expect(sites.every((id) => siteIds.includes(id))).toBe(true);
+    }
   });
 
   it('names another place in a relay rumour', () => {

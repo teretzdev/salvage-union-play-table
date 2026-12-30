@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { CATALOGUE } from '../../data/catalogue';
 import { worldNpc } from '../../data/world';
-import { buyCostOf, buyItem, canPay, type Campaign } from '../../engine/campaign';
+import { buyCostOf, buyItem, canPay, tradeMarkup, type Campaign } from '../../engine/campaign';
 import { spokenLine, standingOf } from '../../engine/missions';
 import { CostTag, costLabel } from '../Instruments';
 import { GearIcon, gearIcon } from '../Glyphs';
@@ -17,7 +17,9 @@ export default function Shop({ campaign, onChange }: Props) {
   const [tab, setTab] = useState<'system' | 'module'>('system');
   const parts = CATALOGUE.filter((item) => item.kind === tab);
   const tally = worldNpc('tally');
-  const line = tally ? spokenLine(tally, standingOf(campaign.standing, tally.id)) : null;
+  const standing = standingOf(campaign.standing, 'tally');
+  const markup = tradeMarkup(standing);
+  const line = tally ? spokenLine(tally, standing) : null;
 
   return (
     <div className="dialog-stack">
@@ -36,7 +38,7 @@ export default function Shop({ campaign, onChange }: Props) {
       </div>
       <ul className="workshop">
         {parts.map((item) => {
-          const price = buyCostOf(item.name);
+          const price = buyCostOf(item.name, markup);
           const affordable = canPay(campaign.scrap, price);
           return (
             <li key={item.name} className={affordable ? '' : 'short'}>
@@ -55,8 +57,8 @@ export default function Shop({ campaign, onChange }: Props) {
               <button
                 className="job craft"
                 disabled={!affordable}
-                title={affordable ? 'Buy it, x3 salvage' : `Needs ${costLabel(price)}`}
-                onClick={() => onChange(buyItem(campaign, item.name))}
+                title={affordable ? `Buy it, x${markup} salvage` : `Needs ${costLabel(price)}`}
+                onClick={() => onChange(buyItem(campaign, item.name, markup))}
               >
                 <CostTag cost={price} />
                 <span className="job-name">Buy</span>
@@ -66,8 +68,9 @@ export default function Shop({ campaign, onChange }: Props) {
         })}
       </ul>
       <p className="hint">
-        Bought parts land on the parts shelf in the Mech bay. Traders ask three times salvage value; the workshop builds at
-        two. Trail traders sell the same stock.
+        Bought parts land on the parts shelf in the Mech bay. Tally asks {markup}&times; salvage value
+        {markup === 2 ? ' (friendly)' : markup === 4 ? ' (cold)' : ''}; the workshop builds at two. Trail traders use the
+        same rule with their own face.
       </p>
     </div>
   );

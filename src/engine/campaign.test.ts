@@ -18,6 +18,7 @@ import {
   SCENE_KEY,
   emptyBank,
   freeSlots,
+  helpAtSite,
   loadCampaign,
   lootSite,
   mountItem,
@@ -28,11 +29,13 @@ import {
   restAtCamp,
   restCrew,
   restoreStructure,
+  routeSites,
   saveCampaign,
   scrapItem,
   setTrailRoute,
   slotsUsed,
   structureCost,
+  tradeMarkup,
   unmountItem,
   type Campaign,
 } from './campaign';
@@ -41,6 +44,7 @@ import { GEAR } from '../data/catalogue';
 import { buildEncounter } from '../data/npcs';
 import { newScene } from './scene';
 import { standingOf } from './missions';
+import { generateTrail, trailSites } from '../world/trail';
 
 const soldier = () => PREGENS.find((p) => p.id === 'soldier')!;
 
@@ -386,6 +390,49 @@ describe('the crawler shop and the open trail', () => {
     expect(restAtCamp(calm).pilotStress).toBe(0);
     const fresh: Campaign = { ...hurt, pilotStress: 0 };
     expect(restAtCamp(fresh)).toBe(fresh);
+  });
+
+  it('sets trader prices by standing: wary asks 3x, friendly 2x, cold 4x', () => {
+    const item = GEAR['Floodlights'];
+    expect(tradeMarkup(0)).toBe(3);
+    expect(tradeMarkup(1)).toBe(2);
+    expect(tradeMarkup(-1)).toBe(4);
+    const price = buyCostOf('Floodlights', tradeMarkup(2));
+    expect(price).toEqual({ tech: item.tech, amount: item.salvage * 2 });
+    const rich: Campaign = { ...newCampaign(soldier()), scrap: { ...emptyBank(), [price.tech]: price.amount } };
+    const bought = buyItem(rich, 'Floodlights', tradeMarkup(2));
+    expect(bought.stores).toEqual(['Floodlights']);
+    expect(bankTotal(bought.scrap)).toBe(0);
+  });
+
+  it('remembers a favour with a face and caps it at Ally', () => {
+    const c = newCampaign(soldier());
+    const helped = helpAtSite(c, 'cricket');
+    expect(standingOf(helped.standing, 'cricket')).toBe(1);
+    expect(helped.log[helped.log.length - 1].text).toContain('remembers the favour');
+    expect(helpAtSite(c, 'nobody')).toBe(c);
+    let ally = c;
+    for (let i = 0; i < 9; i++) ally = helpAtSite(ally, 'cricket');
+    expect(standingOf(ally.standing, 'cricket')).toBe(5);
+    expect(helpAtSite(ally, 'cricket')).toBe(ally);
+  });
+
+  it('deals the job board from the sites on the current route', () => {
+    const fresh = newCampaign(soldier());
+    expect(routeSites(fresh)).toEqual([]);
+    const routed = setTrailRoute(fresh, 4242);
+    const sites = trailSites(generateTrail(4242));
+    expect(routeSites(routed)).toEqual(sites);
+    expect(routed.board.length).toBe(fresh.board.length);
+    const fromRoute = routed.board.filter((m) => sites.includes(m.siteId));
+    expect(fromRoute.length).toBe(Math.min(routed.board.length, sites.length));
+    expect(routed.board.slice(0, fromRoute.length).every((m) => sites.includes(m.siteId))).toBe(true);
+    expect(new Set(routed.board.map((m) => m.siteId)).size).toBe(routed.board.length);
+    // A new route deals the board again, led by its own sites.
+    const other = setTrailRoute(fresh, 5150);
+    const otherSites = trailSites(generateTrail(5150));
+    expect(routeSites(other)).toEqual(otherSites);
+    expect(other.board.slice(0, Math.min(other.board.length, otherSites.length)).every((m) => otherSites.includes(m.siteId))).toBe(true);
   });
 
   it('keeps the trail in a save file and fills it in for older saves', () => {

@@ -29,9 +29,32 @@ The crawler is the hub. The trail is the ground around it.
   A/D or the arrow keys turn. Phone controls are four hold buttons. The frame
   enters a place when it stands 7.5 m from its centre (12 m for the hub).
   The minimap shows the same map, with the frame as a white arrow.
+- **Sites and faces.** Every place on the trail belongs to one of the five
+  world sites (not the crawler) and to a face who works there. The hub is the
+  crawler and its face is Tally. A trader is the site's stall, a wreck its
+  wreck, and so on: the place name carries the site name. The place keeps the
+  site's `siteId` and a `patronId` on the trail map.
 - **What is saved.** The route seed and the place ids used up so far live in
   the campaign save (`campaign.trail`). The map is never stored: it is always
   rebuilt from the seed.
+
+## Sites, standing and the job board
+
+- **Standing sets prices.** A trader asks 3 × salvage value from a Wary face,
+  2 × from a Friendly one, and 4 × from a Cold one. The crawler Quartermaster
+  asks by Tally's standing. `tradeMarkup(standing)` gives the number;
+  `buyCostOf(name, markup)` and `buyItem(c, name, markup)` take it.
+- **Standing tips the salvage.** A wreck or cache at a place whose face is
+  Friendly or better gives 1 more scrap (`siteYield(..., standing)`).
+- **A favour is remembered once.** The first strip, cache, purchase or camp
+  rest at a place raises standing with that place's face by 1, up to Ally
+  (`helpAtSite`). The place is then marked used up on the route, so later
+  visits do not raise it again.
+- **The trail feeds the job board.** A job board deals first from the sites
+  on the current route (`routeSites`, `trailSites`), then fills from the other
+  sites. Picking a new route (`setTrailRoute`) deals the board again. Jobs
+  that post at a site on the route show an `On your trail` badge, and the
+  board names the route sites above the list.
 
 ## Economy
 
@@ -48,7 +71,7 @@ Sinks:
 - Repair: 1 scrap per 2 SP, or the chassis repair cost.
 - Crawler Tech Level: 4 × current level scrap.
 - Workshop: craft a part for 2 × salvage value.
-- Quartermaster (on the crawler) and trail traders: buy a part for 3 × salvage value.
+- Quartermaster (on the crawler) and trail traders: buy a part for 2–4 × salvage value, set by the face's standing.
 - Mech bay: break a part down for 1 × salvage value.
 
 So crafting is always cheaper than buying. A trader is the fast way to gear when

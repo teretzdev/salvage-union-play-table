@@ -4,16 +4,20 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { CATALOGUE } from '../data/catalogue';
 import type { Pregen } from '../data/pregens';
+import { siteById, worldNpc } from '../data/world';
 import {
   buyCostOf,
   buyItem,
   canPay,
   collectScrap,
+  helpAtSite,
   lootSite,
   restAtCamp,
   setTrailRoute,
+  tradeMarkup,
   type Campaign,
 } from '../engine/campaign';
+import { spokenLine, standingLabel, standingOf, standingTone } from '../engine/missions';
 import { conditionsFor } from '../world/conditions';
 import { createTrailRun, type TrailHandle, type WalkDir } from '../world/expedition';
 import {
@@ -108,12 +112,24 @@ export default function Trail({ campaign, pregen, variant, damaged, gear, onChan
     handleRef.current?.setInput(dir, down);
   };
 
-  const yieldCost = here && (here.kind === 'salvage' || here.kind === 'cache') ? siteYield(here, seed, expert) : null;
+  // The place belongs to a site and a face from the world data, so the same
+  // standing the job board uses sets the welcome, the price and the yield.
+  const site = here ? siteById(here.siteId) : undefined;
+  const patron = here ? worldNpc(here.patronId) : undefined;
+  const standing = here ? standingOf(campaign.standing, here.patronId) : 0;
+  const markup = tradeMarkup(standing);
+  const yieldCost = here && (here.kind === 'salvage' || here.kind === 'cache') ? siteYield(here, seed, expert, standing) : null;
+
+  /** The first favour done at a place warms its face; later visits do not. */
+  const withFavour = (next: Campaign, space: TrailSpace): Campaign => {
+    if (looted.has(space.id)) return next;
+    return helpAtSite(lootSite(next, space.id), space.patronId);
+  };
 
   const strip = () => {
     if (!here || !yieldCost || looted.has(here.id)) return;
     const line = `Salvaged ${yieldCost.amount} Tech ${yieldCost.tech} scrap at ${here.name}.`;
-    onChange(lootSite(collectScrap(campaign, yieldCost, line), here.id));
+    onChange(withFavour(collectScrap(campaign, yieldCost, line), here));
     setNote(`+${yieldCost.amount} Tech ${yieldCost.tech} scrap banked.`);
   };
 
@@ -123,7 +139,7 @@ export default function Trail({ campaign, pregen, variant, damaged, gear, onChan
       setNote('The crew is already rested.');
       return;
     }
-    onChange(lootSite(restAtCamp(campaign), here.id));
+    onChange(withFavour(restAtCamp(campaign), here));
     setNote('Pilot Stress down 2.');
   };
 
@@ -132,9 +148,10 @@ export default function Trail({ campaign, pregen, variant, damaged, gear, onChan
   };
 
   const buy = (name: string) => {
-    const price = buyCostOf(name);
+    if (!here) return;
+    const price = buyCostOf(name, markup);
     if (!canPay(campaign.scrap, price)) return;
-    onChange(buyItem(campaign, name));
+    onChange(withFavour(buyItem(campaign, name, markup), here));
     setNote(`${name} bought for ${costLabel(price)} scrap and racked on the parts shelf.`);
   };
 
@@ -228,11 +245,22 @@ export default function Trail({ campaign, pregen, variant, damaged, gear, onChan
           {here ? (
             <>
               <span className="brief-kicker">
-                {KIND_INFO[here.kind].label} &middot; T{here.tech}
+                {KIND_INFO[here.kind].label} &middot; {site?.name ?? here.name} &middot; T{here.tech}
                 {here.role === 'cluster' ? ' · cluster' : here.role === 'spur' ? ' · spur' : here.role === 'gateway' ? ' · spoke' : ''}
               </span>
               <h3>{here.name}</h3>
               <p>{here.blurb}</p>
+
+              {patron && (
+                <div className="trail-face">
+                  <div className="face-head">
+                    <strong>{patron.name}</strong>
+                    <span className="muted small">{patron.role}</span>
+                    <span className={`face-stand ${standingTone(standing)}`}>{standingLabel(standing)}</span>
+                  </div>
+                  <p className="face-line">&ldquo;{spokenLine(patron, standing)}&rdquo;</p>
+                </div>
+              )}
 
               {here.kind === 'hub' && (
                 <p className="hint">Follow the walkways or cut across the dust. Places group on each spoke, and some run on in a line.</p>
@@ -255,7 +283,7 @@ export default function Trail({ campaign, pregen, variant, damaged, gear, onChan
                       </div>
                       <ul className="workshop trail-goods">
                         {goods.map((item) => {
-                          const price = buyCostOf(item.name);
+                          const price = buyCostOf(item.name, markup);
                           const ok = canPay(campaign.scrap, price);
                           return (
                             <li key={item.name} className={ok ? '' : 'short'}>
@@ -281,7 +309,10 @@ export default function Trail({ campaign, pregen, variant, damaged, gear, onChan
                           );
                         })}
                       </ul>
-                      <p className="hint">Traders ask three times salvage value. The workshop builds at two.</p>
+                      <p className="hint">
+                        {patron?.name ?? 'This trader'} asks {markup}&times; salvage value
+                        {markup === 2 ? ' (friendly)' : markup === 4 ? ' (cold)' : ''}. The workshop builds at two.
+                      </p>
                     </div>
                   )}
                 </>
@@ -295,6 +326,11 @@ export default function Trail({ campaign, pregen, variant, damaged, gear, onChan
                     <button className="primary" onClick={strip}>
                       {KIND_INFO[here.kind].action} &middot; +{yieldCost.amount} T{yieldCost.tech}
                     </button>
+                  )}
+                  {standing >= 1 && !looted.has(here.id) && (
+                    <p className="hint">
+                      {patron?.name ?? 'The face here'} is {standingLabel(standing)}: +1 scrap in the haul.
+                    </p>
                   )}
                   {expert && <p className="hint">Expert Salvager: +1 scrap at every wreck and cache.</p>}
                 </>

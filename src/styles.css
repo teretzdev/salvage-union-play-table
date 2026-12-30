@@ -3265,3 +3265,36 @@ button.job:disabled {
     height: 42px;
   }
 }
+
+/* Trail places borrow the world faces and the job board's standing. */
+.trail-face {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid rgba(58, 49, 41, 0.9);
+  border-radius: 8px;
+  background: rgba(18, 13, 9, 0.55);
+}
+.trail-face .face-head {
+  gap: 6px;
+}
+.trail-face .face-head strong {
+  font-size: 0.72rem;
+}
+.trail-face .face-line {
+  margin: 0;
+}
+.mission-trail {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid rgba(210, 96, 28, 0.65);
+  border-radius: 999px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.5rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--rust-soft);
+  vertical-align: middle;
+}

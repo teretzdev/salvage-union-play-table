@@ -34,6 +34,23 @@ describe('the job board', () => {
     }
   });
 
+  it('deals sites on the crew trail first, then fills from the rest', () => {
+    const route = ['barrowtown', 'rust-chapel'];
+    const board = generateBoard(2, 1234, route);
+    expect(board.length).toBe(BOARD_SIZE);
+    expect(new Set(board.map((m) => m.siteId)).size).toBe(BOARD_SIZE);
+    // Both trail sites are posted, and the rest are not on the trail.
+    expect(board.slice(0, 2).map((m) => m.siteId).sort()).toEqual([...route].sort());
+    expect(board.slice(2).every((m) => !route.includes(m.siteId))).toBe(true);
+    // The whole board comes from the trail when the trail covers enough sites.
+    const allSites = ['barrowtown', 'salt-flats', 'rust-chapel', 'dead-relay', 'evantis-yard'];
+    const full = generateBoard(2, 1234, allSites);
+    expect(full.every((m) => allSites.includes(m.siteId))).toBe(true);
+    // Same inputs, same board; an empty route keeps the old deal.
+    expect(generateBoard(2, 1234, route)).toEqual(board);
+    expect(generateBoard(2, 1234, [])).toEqual(generateBoard(2, 1234));
+  });
+
   it('names a patron who works the site, and a real encounter and goal', () => {
     for (const mission of boardFor(2)) {
       const site = siteById(mission.siteId);

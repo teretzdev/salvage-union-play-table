@@ -9,9 +9,13 @@ import {
   generateBoard,
   settleMission,
   shiftStanding,
+  standingLabel,
+  standingOf,
   type Mission,
   type Standing,
 } from './missions';
+import { siteById, worldNpc } from '../data/world';
+import { generateTrail, trailSites } from '../world/trail';
 
 export type TechLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export const TECH_LEVELS: TechLevel[] = [1, 2, 3, 4, 5, 6];
@@ -148,9 +152,13 @@ export const scrapValueOf = (name: string): Cost => {
 
 /** Traders ask three times salvage value: one more than the workshop's craft cost. */
 export const TRADE_MARKUP = 3;
-export const buyCostOf = (name: string): Cost => {
+
+/** A face who likes the crew asks less; a cold one asks more. */
+export const tradeMarkup = (standing: number): number => (standing >= 1 ? 2 : standing <= -1 ? 4 : TRADE_MARKUP);
+
+export const buyCostOf = (name: string, markup: number = TRADE_MARKUP): Cost => {
   const item = GEAR[name];
-  return { tech: (item?.tech ?? 1) as TechLevel, amount: (item?.salvage ?? 1) * TRADE_MARKUP };
+  return { tech: (item?.tech ?? 1) as TechLevel, amount: (item?.salvage ?? 1) * markup };
 };
 
 // ---------------------------------------------------------------- lifecycle
@@ -311,10 +319,10 @@ export function craftItem(c: Campaign, name: string): Campaign {
 }
 
 /** Buys a part from the crawler's quartermaster or a trail trader. */
-export function buyItem(c: Campaign, name: string): Campaign {
+export function buyItem(c: Campaign, name: string, markup: number = TRADE_MARKUP): Campaign {
   const item = GEAR[name];
   if (!item) return c;
-  const cost = buyCostOf(name);
+  const cost = buyCostOf(name, markup);
   const bank = payFrom(c.scrap, cost.tech, cost.amount);
   if (!bank) return c;
   return say(
@@ -347,10 +355,39 @@ export function lootSite(c: Campaign, id: string): Campaign {
   return next;
 }
 
-/** Picks a new route out of the crawler: fresh places, nothing used up yet. */
+/**
+ * A favour at a place: the face who runs it remembers, once per place and
+ * route (the trail marks its own places used). Standing caps at Ally.
+ */
+export function helpAtSite(c: Campaign, patronId: string): Campaign {
+  const patron = worldNpc(patronId);
+  if (!patron) return c;
+  const before = standingOf(c.standing, patronId);
+  const after = shiftStanding(c.standing, patronId, 1);
+  const value = standingOf(after, patronId);
+  if (value === before) return c;
+  const place = siteById(patron.siteId)?.name ?? 'the wastes';
+  return say(
+    { ...c, standing: after },
+    `${patron.name} of ${place} remembers the favour. Standing is now ${standingLabel(value)}.`,
+  );
+}
+
+/** The sites on the crew's current route, or none before they pick one. */
+export function routeSites(c: Campaign): string[] {
+  return c.trail.seed ? trailSites(generateTrail(c.trail.seed)) : [];
+}
+
+/** The week's board seed: week, jobs done and the current route all count. */
+const boardSeedFor = (c: Campaign, week: number): number =>
+  seedFor(c.pilotId) + c.scenes.length * 31 + week * 17 + (c.trail.seed % 9973);
+
+/** Picks a new route out of the crawler: fresh places, nothing used up yet.
+ *  The job board is dealt again, led by the sites on the new route. */
 export function setTrailRoute(c: Campaign, seed: number): Campaign {
   const next = copy(c);
   next.trail = { seed, looted: [] };
+  next.board = generateBoard(c.week, boardSeedFor(next, c.week), routeSites(next));
   return next;
 }
 
@@ -454,8 +491,9 @@ export function applyScene(c: Campaign, pregen: Pregen, scene: SceneState): Camp
   if (mission && settled) {
     next.standing = shiftStanding(next.standing, mission.patronId, settled.delta);
   }
-  // A new week means a fresh board, seeded by the run so far.
-  next.board = generateBoard(next.week, seedFor(pregen.id) + next.scenes.length * 31 + next.week);
+  // A new week means a fresh board, seeded by the run so far and led by the
+  // sites the crew can walk to on their current route.
+  next.board = generateBoard(next.week, boardSeedFor(next, next.week), routeSites(next));
 
   let gained = 0;
   if (scene.status === 'won') {

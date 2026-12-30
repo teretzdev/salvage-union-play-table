@@ -111,12 +111,18 @@ function shuffle<T>(list: readonly T[], seed: number): T[] {
   return out;
 }
 
-export function generateBoard(week: number, seed: number): Mission[] {
+/**
+ * Posts the week's offers. Sites on the crew's current trail come first, so
+ * the map they walk feeds the board; other sites fill any slots left over.
+ */
+export function generateBoard(week: number, seed: number, routeSites: string[] = []): Mission[] {
   // The crawler is home, not a job: she does not post work against herself.
-  const sites = shuffle(
-    SITES.filter((s) => s.id !== 'crawler'),
-    seed + week * 7919,
-  ).slice(0, BOARD_SIZE);
+  const open = SITES.filter((s) => s.id !== 'crawler');
+  const dealt = shuffle(open, seed + week * 7919);
+  const sites = [
+    ...dealt.filter((s) => routeSites.includes(s.id)),
+    ...dealt.filter((s) => !routeSites.includes(s.id)),
+  ].slice(0, BOARD_SIZE);
   const titles = shuffle(TITLES, seed + week * 104729);
   const encounters = shuffle(ENCOUNTERS, seed + week * 31).slice(0, BOARD_SIZE);
 

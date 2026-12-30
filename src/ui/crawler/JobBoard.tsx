@@ -3,6 +3,7 @@ import { ENCOUNTERS, npcById } from '../../data/npcs';
 import { siteById, worldNpc } from '../../data/world';
 import { RISK_LABEL, missionPay, standingLabel, standingOf, type Mission } from '../../engine/missions';
 import type { Campaign } from '../../engine/campaign';
+import { generateTrail, trailSites } from '../../world/trail';
 import { Pilot, Walker } from '../Walker';
 
 interface Props {
@@ -14,8 +15,17 @@ interface Props {
 }
 
 export default function JobBoard({ campaign, seed, onSeed, canDeploy, onDeploy }: Props) {
+  // Sites on the current trail post first on the board.
+  const onRoute = campaign.trail.seed ? trailSites(generateTrail(campaign.trail.seed)) : [];
+  const routeNames = onRoute.map((id) => siteById(id)?.name ?? id);
+
   return (
     <div className="dialog-stack">
+      {routeNames.length > 0 && (
+        <p className="hint">
+          Your trail runs through {routeNames.join(', ')}. Their faces post first on this board.
+        </p>
+      )}
       <div className="board">
         {campaign.board.map((mission) => {
           const patron = worldNpc(mission.patronId);
@@ -31,6 +41,7 @@ export default function JobBoard({ campaign, seed, onSeed, canDeploy, onDeploy }
                 <strong>{mission.title}</strong>
                 <span className="muted small">
                   {patron?.name ?? 'Patron'} &middot; {standingLabel(standing)}
+                  {onRoute.includes(mission.siteId) && <span className="mission-trail">On your trail</span>}
                 </span>
               </div>
               <span className="mission-goal">{mission.goal}</span>

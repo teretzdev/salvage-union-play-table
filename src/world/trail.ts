@@ -1,8 +1,10 @@
 // The open trail: a tight map of places around Crawler #279.
 // Pure data, no three.js. The crawler is the hub. Each spoke runs out to a
-// tight cluster of places, and some spokes carry a linear spur. The same map
-// feeds the 3D walk and the minimap, so the generator can grow later.
+// tight cluster of places, and some spokes carry a linear spur. Every place
+// belongs to one of the existing sites and one of its faces, so the trail
+// uses the same names, standing and patrons as the job board.
 import type { Cost, TechLevel } from '../engine/campaign';
+import { SITES, npcsAtSite, siteById, worldNpc } from '../data/world';
 
 export type SpaceKind = 'trader' | 'salvage' | 'camp' | 'relay' | 'cache';
 export type SpaceRole = 'hub' | 'gateway' | 'cluster' | 'spur';
@@ -20,6 +22,10 @@ export interface TrailSpace {
   /** Tech Level of the scrap and stock here. */
   tech: TechLevel;
   blurb: string;
+  /** The site this place belongs to. The hub is the crawler itself. */
+  siteId: string;
+  /** The face who runs, claims or hosts the place. The hub is Tally. */
+  patronId: string;
 }
 
 export interface TrailLink {
@@ -54,6 +60,16 @@ export const KIND_INFO: Record<SpaceKind | 'hub', { label: string; action: strin
   cache: { label: 'Cache', action: 'Open the cache' },
 };
 
+/** The noun a place adds to its site name: "Barrowtown stall", "Salt Flats wreck". */
+const NOUN: Record<SpaceKind, string> = {
+  trader: 'stall',
+  salvage: 'wreck',
+  camp: 'camp',
+  relay: 'relay',
+  cache: 'cache',
+};
+
+/** Flavour names, used only when a site already has a place of the same kind. */
 const NAMES: Record<SpaceKind, string[]> = {
   trader: ['Parts Stall', 'Water Desk', 'Scrap Broker', 'Tool Trader', 'Canteen Stall', 'Bearing Cart'],
   salvage: ['Wreck Field', 'Hauler Graveyard', 'Collapsed Silo', 'Plate Drift', 'Engine Heap', 'Bent Leg Yard'],
@@ -131,7 +147,7 @@ export function generateTrail(seed: number): Trail {
   const pools = new Map<SpaceKind, string[]>();
   for (const kind of SPACE_KINDS) pools.set(kind, shuffle([...NAMES[kind]], rnd));
   let extra = 0;
-  const nameFor = (kind: SpaceKind): string => {
+  const flavourFor = (kind: SpaceKind): string => {
     const pool = pools.get(kind) as string[];
     if (pool.length) return pool.shift() as string;
     extra += 1;
@@ -140,6 +156,39 @@ export function generateTrail(seed: number): Trail {
   const blurbFor = (kind: SpaceKind | 'hub'): string => {
     const lines = BLURBS[kind];
     return lines[Math.floor(rnd() * lines.length)];
+  };
+
+  // The sites round the crawler, in a seeded order. Places work through the
+  // list in turn, so a route touches several sites instead of one.
+  const siteIds = shuffle(
+    SITES.filter((site) => site.id !== 'crawler').map((site) => site.id),
+    rnd,
+  );
+  let siteCursor = 0;
+  const usedNames = new Set<string>();
+  /** The face who runs a place: traders pick a trader if the site has one. */
+  const patronFor = (siteId: string, kind: SpaceKind): string => {
+    const people = npcsAtSite(siteId);
+    const keepers = people.filter((n) => /trader|boss|clerk|quartermaster/i.test(n.role));
+    const list = kind === 'trader' && keepers.length ? keepers : people;
+    return list[Math.floor(rnd() * list.length)].id;
+  };
+  /** Picks the next unused site for a place, or adds a flavour to break a tie. */
+  const siteAndNameFor = (kind: SpaceKind): { siteId: string; name: string } => {
+    for (let tries = 0; tries < siteIds.length; tries++) {
+      const siteId = siteIds[(siteCursor + tries) % siteIds.length];
+      const name = `${siteById(siteId)?.name ?? siteId} ${NOUN[kind]}`;
+      if (!usedNames.has(name)) {
+        siteCursor = (siteCursor + tries + 1) % siteIds.length;
+        usedNames.add(name);
+        return { siteId, name };
+      }
+    }
+    const siteId = siteIds[siteCursor % siteIds.length];
+    siteCursor = (siteCursor + 1) % siteIds.length;
+    const name = `${siteById(siteId)?.name ?? siteId} ${flavourFor(kind)}`;
+    usedNames.add(name);
+    return { siteId, name };
   };
 
   const hub: TrailSpace = {
@@ -152,6 +201,8 @@ export function generateTrail(seed: number): Trail {
     z: 0,
     tech: 1,
     blurb: blurbFor('hub'),
+    siteId: 'crawler',
+    patronId: 'tally',
   };
   const spaces: TrailSpace[] = [hub];
   const links: TrailLink[] = [];
@@ -164,9 +215,10 @@ export function generateTrail(seed: number): Trail {
     z: number,
     from: string | null,
   ): TrailSpace => {
+    const { siteId, name } = siteAndNameFor(kind);
     const space: TrailSpace = {
       id: `s${spoke}-${++counter}`,
-      name: nameFor(kind),
+      name,
       kind,
       role,
       spoke,
@@ -174,6 +226,8 @@ export function generateTrail(seed: number): Trail {
       z: Math.round(z * 100) / 100,
       tech: techFor(Math.hypot(x, z), rnd),
       blurb: blurbFor(kind),
+      siteId,
+      patronId: patronFor(siteId, kind),
     };
     spaces.push(space);
     if (from) links.push({ a: from, b: space.id });
@@ -286,13 +340,30 @@ export function routeBetween(trail: Trail, fromId: string, toId: string): string
   return [];
 }
 
-/** What a salvage or cache space gives the crew. The same place pays the same. */
-export function siteYield(space: TrailSpace, seed: number, expert = false): Cost {
+/**
+ * What a salvage or cache space gives the crew. The same place pays the same.
+ * The face here tips the crew +1 scrap when they are friendly or better.
+ */
+export function siteYield(space: TrailSpace, seed: number, expert = false, standing = 0): Cost {
   const h = hash(normSeed(seed), space.id);
   const tech = Math.min(6, Math.max(1, space.tech)) as TechLevel;
   const base = space.kind === 'cache' ? 3 + (h % 2) : 2 + (h % 3);
-  return { tech, amount: base + (expert ? 1 : 0) };
+  const warm = standing >= 1 ? 1 : 0;
+  return { tech, amount: base + (expert ? 1 : 0) + warm };
 }
+
+/** The sites a route touches, in the order the crew meets them. Never the home site. */
+export function trailSites(trail: Trail): string[] {
+  const out: string[] = [];
+  for (const space of trail.spaces) {
+    if (space.kind === 'hub' || !space.siteId) continue;
+    if (!out.includes(space.siteId)) out.push(space.siteId);
+  }
+  return out;
+}
+
+/** The face of a place, or undefined if the save names one that is gone. */
+export const faceOf = (space: TrailSpace) => worldNpc(space.patronId);
 
 /** A line from the relay mast, pointing at another place on the same map. */
 export function relayRumor(space: TrailSpace, trail: Trail): string {
